@@ -147,14 +147,32 @@ if dmax is None:
     st.stop()
 
 # ------------------------------------------------------------------ filtros (barra lateral)
+# (si la marca elegida aún no tiene tiendas, se avisa y no se muestra nada de otras marcas)
 with st.sidebar:
-    brand_opts = list(BRANDS) + (["__all__"] if len(BRANDS) > 1 else [])
-    brand_sel = st.radio("Marca", brand_opts, horizontal=True,
-                         format_func=lambda b: BRANDS[b]["name"] if b in BRANDS else "Todas")
-    BRAND = None if brand_sel == "__all__" else brand_sel
-    BRAND_NAME = BRANDS[BRAND]["name"] if BRAND else "Todas las marcas"
-    BN = {b: BN_ALL[b] for b in config.branches_of(BRAND)}
-    PN = {p: n for p, n in PN_ALL.items() if BRAND is None or p in BRANDS[BRAND]["platforms"]}
+    GROUPS = config.groups()
+    in_group = {b: g["name"] for g in GROUPS.values() for b in g["brands"]}
+    brand_opts = ["__all__"] + [f"grp:{g}" for g in GROUPS] + list(BRANDS)
+
+    def _brand_label(o):
+        if o == "__all__":
+            return "Todas las marcas"
+        if o.startswith("grp:"):
+            g = GROUPS[o[4:]]
+            return f"{g['name']} (las {len(g['brands'])} marcas)"
+        n = BRANDS[o]["name"] + (f" · {in_group[o]}" if o in in_group else "")
+        return n if config.branches_of(o) else n + " (sin datos aún)"
+
+    brand_sel = st.selectbox("Marca", brand_opts, index=brand_opts.index("kobo") if "kobo" in brand_opts else 0,
+                             format_func=_brand_label)
+    if brand_sel == "__all__":
+        SEL_BRANDS, BRAND, BRAND_NAME = list(BRANDS), None, "Todas las marcas"
+    elif brand_sel.startswith("grp:"):
+        g = GROUPS[brand_sel[4:]]
+        SEL_BRANDS, BRAND, BRAND_NAME = list(g["brands"]), None, g["name"]
+    else:
+        SEL_BRANDS, BRAND, BRAND_NAME = [brand_sel], brand_sel, BRANDS[brand_sel]["name"]
+    BN = {b: BN_ALL[b] for b in config.branches_of(SEL_BRANDS)}
+    PN = {p: n for p, n in PN_ALL.items() if any(p in BRANDS[x]["platforms"] for x in SEL_BRANDS)}
     D = st.date_input("Día analizado (cierre)", value=dmax, min_value=dmin, max_value=dmax, format="DD/MM/YYYY")
     sel_b = st.multiselect("Sucursales", list(BN), format_func=BN.get, placeholder="Todas")
     sel_p = st.multiselect("Plataformas", list(PN), format_func=PN.get, placeholder="Todas") if len(PN) > 1 else []
@@ -170,6 +188,11 @@ with st.sidebar:
 
 P = kpis.Periods(D)
 SB = sel_b or list(BN)   # sucursales en alcance (las de la marca si no se eligió ninguna)
+if not BN:
+    st.title(BRAND_NAME)
+    st.info(f"**{BRAND_NAME}** todavía no tiene datos cargados. Sus tiendas aparecen solas al subir sus reportes "
+            "(Uber Eats, Rappi o Justo) en la pantalla *Cargar reportes* o en el chat.")
+    st.stop()
 panel = panel_for(D, tuple(SB), tuple(sel_p))
 F = lambda a, b: kpis.summarize(kpis.filt(panel, a, b))  # noqa: E731
 scope = " · ".join(filter(None, [BRAND_NAME,
@@ -183,13 +206,27 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto
          "noviembre", "diciembre"]
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _ever(branches: tuple) -> set:
+    if not branches:
+        return set()
+    q = ",".join(f"'{b}'" for b in branches)
+    return set(sql(f"SELECT DISTINCT platform_id FROM orders WHERE branch_id IN ({q})")["platform_id"])
+
+
+def _platforms_ever() -> set:
+    """Plataformas donde la selección ha tenido pedidos alguna vez (para no avisar por las que no usa)."""
+    return _ever(tuple(SB))
+
+
 def header(title: str, subtitle: str = ""):
     if DEMO:
         st.markdown('<div class="demo-banner">⚠ DATOS DE DEMOSTRACIÓN · sintéticos, no corresponden al negocio real</div>',
                     unsafe_allow_html=True)
     recent = panel[(panel["business_date"] > D - timedelta(days=7)) & (panel["orders"] > 0)]
     present = set(recent["platform_id"].unique())
-    missing = [PN[p] for p in (sel_p or list(PN)) if p not in present]
+    ever = set(panel[panel["orders"] > 0]["platform_id"].unique()) | _platforms_ever()
+    missing = [PN[p] for p in (sel_p or list(PN)) if p not in present and p in ever]
     if missing:
         st.warning(f"**Datos parciales:** no hay órdenes cargadas de {', '.join(missing)} en los últimos 7 días. "
                    f"Las cifras de esta pantalla incluyen solo: {', '.join(PN[p] for p in present) or 'ninguna plataforma'}.",
@@ -226,8 +263,7 @@ def ai_rep() -> pd.DataFrame:
 
 def load_alerts() -> pd.DataFrame:
     a = sql("SELECT * FROM alert WHERE business_date = :d", d=D.isoformat())
-    if BRAND:
-        a = a[a["brand_id"].isna() | (a["brand_id"] == BRAND)]
+    a = a[a["brand_id"].isna() | a["brand_id"].isin(SEL_BRANDS)]
     if sel_b:
         a = a[a["branch_id"].isna() | a["branch_id"].isin(sel_b)]
     if sel_p:
@@ -649,7 +685,7 @@ def comparison_table(rows: list[tuple[str, dict]], proj: pd.Series | None):
 def uber_product_section():
     pp = sql("SELECT product, sales, units, sales_delta_pct, units_delta_pct, start_date, end_date FROM product_period "
              "WHERE platform_id='ubereats' ORDER BY sales DESC")
-    if pp.empty or (BRAND and BRAND != "kobo"):
+    if pp.empty or BRAND != "kobo":
         return
     st.markdown("---\n##### Uber Eats · ranking de productos (resumen del portal, 6 tiendas)")
     st.caption(f"Período {pd.to_datetime(pp['start_date'].iloc[0]):%d/%m} – {pd.to_datetime(pp['end_date'].iloc[0]):%d/%m/%Y}; "
@@ -682,7 +718,7 @@ def uber_product_section():
 
 def hourly_section():
     h = sql("SELECT dow, hour, sales, orders, start_date, end_date FROM hourly_period WHERE platform_id='ubereats'")
-    if h.empty or (BRAND and BRAND != "kobo"):
+    if h.empty or BRAND != "kobo":
         return
     st.markdown("##### Uber Eats · ¿cuándo se vende? (día × hora, 6 tiendas)")
     pv = h.pivot_table(index="dow", columns="hour", values="sales", aggfunc="sum").reindex(range(7))
@@ -1357,8 +1393,132 @@ def page_ads():
                    "revisar segmentación, tienda y horario, o pausarlas.")
 
 
+def _daily_sessions(a: date, b: date, plats: list) -> pd.DataFrame:
+    """Sesiones y pedidos del embudo POR DÍA (filas del embudo con desde = hasta).
+
+    Uber: sesiones = vistas del menú (definición de Uber para su conversión).
+    Rappi: no informa visitas; si hay % de conversión diaria se estima sesiones = pedidos / conversión.
+    """
+    f = sql("SELECT * FROM funnel_period WHERE start_date = end_date AND start_date BETWEEN :a AND :b",
+            a=a.isoformat(), b=b.isoformat())
+    if f.empty:
+        return pd.DataFrame(columns=["business_date", "platform_id", "sessions", "orders_f", "estimated"])
+    f = f[f["branch_id"].isin(SB) & f["platform_id"].isin(plats)].copy()
+    f["business_date"] = pd.to_datetime(f["start_date"]).dt.date
+    rows = []
+    for r in f.itertuples():
+        if pd.notna(r.menu_views) and r.menu_views:
+            rows.append((r.business_date, r.platform_id, r.branch_id, float(r.menu_views),
+                         float(r.orders) if pd.notna(r.orders) else None, False))
+        elif pd.notna(r.conversion_reported) and r.conversion_reported:
+            o = panel[(panel["business_date"] == r.business_date) & (panel["branch_id"] == r.branch_id)
+                      & (panel["platform_id"] == r.platform_id)]["orders"].sum()
+            if o:
+                rows.append((r.business_date, r.platform_id, r.branch_id, o / r.conversion_reported, float(o), True))
+    d = pd.DataFrame(rows, columns=["business_date", "platform_id", "branch_id", "sessions", "orders_f", "estimated"])
+    if d.empty:
+        return d
+    return d.groupby(["business_date", "platform_id"], as_index=False).agg(
+        sessions=("sessions", "sum"), orders_f=("orders_f", "sum"), estimated=("estimated", "max"))
+
+
+def page_ultimos_dias():
+    header("Últimos días")
+    n = st.segmented_control("Días", [7, 15, 30], default=15, format_func=lambda x: f"Últimos {x} días",
+                             key="ndays") or 15
+    a, b = D - timedelta(days=n - 1), D
+    pa, pb = a - timedelta(days=n), a - timedelta(days=1)
+    plats = [p for p in (sel_p or list(PN)) if p in set(panel["platform_id"])] or list(PN)
+    cur = kpis.filt(panel, a, b)
+    prev = kpis.filt(panel, pa, pb)
+    ses = _daily_sessions(pa, b, plats)
+    ses_c = ses[(ses["business_date"] >= a)] if not ses.empty else ses
+    ses_p = ses[(ses["business_date"] < a)] if not ses.empty else ses
+    c_, p_ = kpis.summarize(cur), kpis.summarize(prev)
+    sc, sp = (ses_c["sessions"].sum() if len(ses_c) else None), (ses_p["sessions"].sum() if len(ses_p) else None)
+    cvr_c = ses_c["orders_f"].sum() / sc if sc else None
+    cvr_p = ses_p["orders_f"].sum() / sp if sp else None
+    k = st.columns(5)
+    metric(k[0], "Órdenes", num(c_["orders"]), pctf(kpis.pct(c_["orders"], p_["orders"])))
+    metric(k[1], SALES_LABEL, money(c_["sales"]), pctf(kpis.pct(c_["sales"], p_["sales"])))
+    metric(k[2], "Ticket promedio", money(c_["ticket"]), pctf(kpis.pct(c_["ticket"], p_["ticket"])))
+    metric(k[3], "Sesiones", num(sc) if sc else "–", pctf(kpis.pct(sc, sp)) if sc and sp else None,
+           help="Uber: vistas del menú. Rappi: estimadas = pedidos / conversión informada. Justo: sin dato.")
+    metric(k[4], "Conversión (CVR)", pctf(cvr_c, False, 1) if cvr_c else "–",
+           ppf(cvr_c - cvr_p) if cvr_c and cvr_p else None)
+    st.caption(f"{a:%d/%m} – {b:%d/%m/%Y} vs los {n} días anteriores ({pa:%d/%m} – {pb:%d/%m}).")
+
+    dates = kpis.days(a, b)
+    labels = [f"{DIAS[d.weekday()][:3].capitalize()} {d:%d/%m}" for d in dates]
+    from plotly.subplots import make_subplots
+    fig = make_subplots(rows=4, cols=1, shared_xaxes=True, vertical_spacing=0.06,
+                        subplot_titles=("Órdenes (por día)", "Sesiones (por día)", "Conversión (CVR)",
+                                        f"{SALES_LABEL} ($)"))
+    g = cur.groupby(["business_date", "platform_id"])[["orders", "sales"]].sum()
+    for p in plats:
+        y_o = [g["orders"].get((d, p), 0) for d in dates]
+        fig.add_bar(x=labels, y=y_o, name=PN[p], legendgroup=p, marker=dict(color=PLAT_COLOR[p], cornerradius=3),
+                    row=1, col=1, hovertemplate="%{x} · " + PN[p] + ": %{y:,.0f} órdenes<extra></extra>")
+    if len(ses_c):
+        sg = ses_c.set_index(["business_date", "platform_id"])
+        for p in plats:
+            y_s = [sg["sessions"].get((d, p)) for d in dates]
+            if any(v is not None for v in y_s):
+                fig.add_bar(x=labels, y=y_s, name=PN[p], legendgroup=p, showlegend=False,
+                            marker=dict(color=PLAT_COLOR[p], cornerradius=3), row=2, col=1,
+                            hovertemplate="%{x} · " + PN[p] + ": %{y:,.0f} sesiones<extra></extra>")
+                y_c = [(sg["orders_f"].get((d, p)) / sg["sessions"].get((d, p)) * 100)
+                       if sg["sessions"].get((d, p)) else None for d in dates]
+                fig.add_scatter(x=labels, y=y_c, name=PN[p], legendgroup=p, showlegend=False, mode="lines+markers",
+                                line=dict(color=PLAT_COLOR[p], width=2), marker=dict(size=7), row=3, col=1,
+                                hovertemplate="%{x} · " + PN[p] + ": %{y:.1f}%<extra></extra>")
+    else:
+        for r_ in (2, 3):
+            fig.add_annotation(text="Sin sesiones diarias cargadas para esta selección (ver nota abajo)",
+                               xref=f"x{r_} domain", yref=f"y{r_} domain", x=0.5, y=0.5, showarrow=False,
+                               font=dict(color="#898781", size=13))
+    for p in plats:
+        fig.add_scatter(x=labels, y=[g["sales"].get((d, p), 0) for d in dates], name=PN[p], legendgroup=p,
+                        showlegend=False, mode="lines+markers", line=dict(color=PLAT_COLOR[p], width=2),
+                        marker=dict(size=7), row=4, col=1,
+                        hovertemplate="%{x} · " + PN[p] + ": $%{y:,.0f}<extra></extra>")
+    if len(plats) > 1:
+        tot = cur.groupby("business_date")["sales"].sum()
+        fig.add_scatter(x=labels, y=[tot.get(d, 0) for d in dates], name="Total", mode="lines+markers",
+                        line=dict(color="#0b0b0b", width=2.5), marker=dict(size=7), row=4, col=1,
+                        hovertemplate="%{x} · Total: $%{y:,.0f}<extra></extra>")
+    fig.update_layout(barmode="stack", bargap=0.25, height=900, margin=dict(l=8, r=8, t=40, b=8),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.03, x=0), hovermode="x unified",
+                      font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
+    fig.update_yaxes(gridcolor="rgba(128,128,128,.18)", zeroline=False, tickformat=",.0f")
+    fig.update_yaxes(ticksuffix="%", tickformat=".0f", row=3, col=1)
+    fig.update_xaxes(showgrid=False)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+    tab = pd.DataFrame({"Día": labels,
+                        "Órdenes": [cur[cur["business_date"] == d]["orders"].sum() for d in dates],
+                        SALES_LABEL: [round(cur[cur["business_date"] == d]["sales"].sum()) for d in dates]})
+    tab["Ticket"] = (tab[SALES_LABEL].astype(float) / tab["Órdenes"].astype(float).where(tab["Órdenes"] > 0)).round(0)
+    if len(ses_c):
+        sd = ses_c.groupby("business_date")[["sessions", "orders_f"]].sum()
+        tab["Sesiones"] = [sd["sessions"].get(d) for d in dates]
+        tab["CVR %"] = [(sd["orders_f"].get(d) / sd["sessions"].get(d) * 100) if sd["sessions"].get(d) else None
+                        for d in dates]
+    with st.expander("Ver tabla por día"):
+        st.dataframe(tab, hide_index=True, use_container_width=True,
+                     column_config={SALES_LABEL: st.column_config.NumberColumn(format="localized"),
+                                    "Ticket": st.column_config.NumberColumn(format="localized"),
+                                    "CVR %": st.column_config.NumberColumn(format="%.1f%%")})
+    est = bool(len(ses_c) and ses_c["estimated"].any())
+    st.caption("Órdenes y venta: reales, por día. Sesiones y CVR: Uber Eats = vistas del menú y pedidos / vistas del "
+               "menú (definición de Uber)" + ("; Rappi = sesiones ESTIMADAS a partir de su % de conversión" if est else "")
+               + ". Las plataformas no exportan sesiones diarias de forma automática: se cargan descargando el embudo "
+               "de cada tienda con rango de un día (ver instrucciones).")
+
+
 pages = [
     st.Page(page_resumen, title="Resumen ejecutivo", icon="🏠", url_path="resumen", default=True),
+    st.Page(page_ultimos_dias, title="Últimos días", icon="📊", url_path="ultimos-dias"),
     st.Page(lambda: (page_sucursales(), store_platform_section(), _sucursales_extra()), title="Sucursales", icon="🏪", url_path="sucursales"),
     st.Page(page_plataformas, title="Plataformas", icon="📱", url_path="plataformas"),
     st.Page(lambda: (page_mix(), uber_product_section()), title="Mix de productos", icon="🍔", url_path="mix"),

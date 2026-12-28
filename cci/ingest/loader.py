@@ -72,7 +72,8 @@ def _require(df: pd.DataFrame, cols: list[str], res: LoadResult, platform_id: st
 def _assign_branch(df: pd.DataFrame, platform_id: str, res: LoadResult) -> pd.DataFrame:
     resolver = BranchResolver()
     df = df.copy()
-    df["branch_id"] = [resolver.resolve(platform_id, v) for v in df["store"]]
+    names = df["store_name"] if "store_name" in df.columns else [None] * len(df)
+    df["branch_id"] = [resolver.resolve(platform_id, v, n) for v, n in zip(df["store"], names)]
     unknown = df["branch_id"].isna()
     if unknown.any():
         stores = sorted({str(s) for s in df.loc[unknown, "store"]})[:10]

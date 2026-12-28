@@ -110,12 +110,13 @@ def test_brands_are_separated():
     from cci import config, demo, factpack
     demo.load(date(2026, 11, 12), days=40)
     D = date(2026, 11, 12)
-    crust = kpis.load_panel(D - timedelta(days=7), D, brand="crust")
-    assert set(crust["branch_id"]) == {"CRUST1", "CRUST2"} and set(crust["platform_id"]) == {"ubereats"}
+    rocoto = kpis.load_panel(D - timedelta(days=7), D, brand="rocoto")   # marca aún sin tiendas
+    assert rocoto.empty
     kobo = kpis.load_panel(D - timedelta(days=7), D, brand="kobo")
     assert set(kobo["branch_id"]) == set(config.branches_of("kobo"))
-    fp = factpack.build(D, "crust")
-    assert fp["marca"] == "The Crust" and fp["plataformas_de_la_marca"] == ["Uber Eats"]
+    assert set(config.branches_of(["kobo", "rocoto"])) == set(config.branches_of("kobo"))
+    fp = factpack.build(D, "kobo")
+    assert fp["marca"] == "Kobo" and "Uber Eats" in fp["plataformas_de_la_marca"]
     demo.purge()
 
 
@@ -124,3 +125,20 @@ def test_rappi_spanish_datetime():
     assert parse_es_datetime("vie. 16 oct. 2026, 11:57:37 a. m.") == datetime(2026, 10, 16, 11, 57, 37)
     assert parse_es_datetime("mar. 01 sept. 2026, 12:17:34 p. m.") == datetime(2026, 9, 1, 12, 17, 34)
     assert parse_es_datetime("dom. 30 ago. 2026, 12:04:06 a. m.") == datetime(2026, 8, 30, 0, 4, 6)
+
+
+def test_auto_register_new_brand_store(tmp_path, monkeypatch):
+    from cci import config
+    from cci.ingest.normalize import BranchResolver, match_brand
+    monkeypatch.setattr(config, "AUTO_FILE", tmp_path / "branches_auto.yaml")
+    config.reload()
+    assert match_brand("Rocoto - Ñuñoa") == ("rocoto", "Ñuñoa")
+    assert match_brand("Il Forno Pizzeria | Vitacura")[0] == "ilforno"
+    assert match_brand("Restaurante Cualquiera") is None
+    br = BranchResolver()
+    b1 = br.resolve("ubereats", "uuid-roc-1", "Rocoto - Ñuñoa")
+    b2 = BranchResolver().resolve("rappi", "900999", "Rocoto - Ñuñoa")
+    assert b1 == b2 and b1.startswith("ROC-") and config.brand_of(b1) == "rocoto"
+    assert BranchResolver().resolve("ubereats", "uuid-roc-1") == b1   # reconocida después por su ID
+    assert BranchResolver().resolve("ubereats", "x", "Tienda sin marca") is None
+    config.reload()

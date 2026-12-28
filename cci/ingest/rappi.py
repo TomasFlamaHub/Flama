@@ -105,6 +105,7 @@ def load_relacion_ventas(path: Path, run_id: str) -> list[loader.LoadResult]:
     orders = pd.DataFrame({
         "order_id": o["ID de la órden"].astype(str).str.strip(),
         "store": o["ID de la tienda"].astype(str).str.strip(),
+        "store_name": o["Nombre de la tienda"],
         "created_at": pd.to_datetime(o["ts"]),
         "status": raw_status.map(lambda s: STATUS.get(s, f"?{s}")),
         "gross_amount": _num(o["Venta Bruta"]),
@@ -140,6 +141,7 @@ def load_relacion_ventas(path: Path, run_id: str) -> list[loader.LoadResult]:
         adj = pd.DataFrame({
             "adjustment_id": "comp-" + comp["oid"] + "-" + comp["n"].astype(str),
             "order_id": comp["oid"], "store": comp["ID de la tienda"].astype(str).str.strip(),
+            "store_name": comp["Nombre de la tienda"],
             "date": pd.to_datetime(comp["ts"]).dt.date, "amount": -_num(comp["Compensaciones"]),
             "kind": "compensacion",
             "reason": [(reasons.get(x) or "sin motivo") + (f" | {reasons[x + '#prod']}" if reasons.get(x + "#prod") else "")
@@ -154,7 +156,7 @@ def load_relacion_ventas(path: Path, run_id: str) -> list[loader.LoadResult]:
         br = BranchResolver()
         rows = []
         for i, r in other.iterrows():
-            b = br.resolve(P, str(r["ID de la tienda"]).strip())
+            b = br.resolve(P, str(r["ID de la tienda"]).strip(), r.get("Nombre de la tienda"))
             if not b:
                 res.rejected += 1
                 continue
@@ -199,7 +201,7 @@ def _table(path: Path, sheet: str, first_col: str) -> pd.DataFrame:
 def _qe(rows, kind, df, path, run_id, br, res, reason_col, detail_col=None, product_col=None, amount_col=None):
     for _, r in df.iterrows():
         oid = str(r.get("ORDEN ID", "")).strip()
-        b = br.resolve(P, str(r.get("TIENDA ID", "")).strip())
+        b = br.resolve(P, str(r.get("TIENDA ID", "")).strip(), r.get("TIENDA"))
         d = pd.to_datetime(r.get("FECHA"), dayfirst=True, errors="coerce")
         if not b or pd.isna(d):
             res.rejected += 1
@@ -241,15 +243,15 @@ def load_service_level(path: Path, run_id: str) -> list[loader.LoadResult]:
         disp["min"] = disp[dur_col].astype(str).str.extract(r"(\d+)\s*m")[0].astype(float)
         disp["h"] = disp[dur_col].astype(str).str.extract(r"(\d+)\s*h")[0].astype(float).fillna(0)
         disp["min"] = disp["min"].fillna(0) + disp["h"] * 60
-        sd = disp.groupby([disp["TIENDA ID"].astype(str).str.strip(), disp["FECHA"].astype(str).str[:10]])["min"] \
-            .sum().reset_index()
-        sd.columns = ["store", "date", "offline_minutes"]
+        sd = disp.groupby([disp["TIENDA ID"].astype(str).str.strip(), disp["TIENDA"].astype(str),
+                           disp["FECHA"].astype(str).str[:10]])["min"].sum().reset_index()
+        sd.columns = ["store", "store_name", "date", "offline_minutes"]
         sd["date"] = pd.to_datetime(sd["date"]).dt.date
         r2 = loader.LoadResult("store_day", rows_read=len(sd))
         b2 = BranchResolver()
         out = []
         for r in sd.itertuples():
-            b = b2.resolve(P, r.store)
+            b = b2.resolve(P, r.store, r.store_name)
             if b:
                 out.append({"platform_id": P, "branch_id": b, "business_date": r.date,
                             "offline_minutes": float(r.offline_minutes), "source": path.name, "run_id": run_id})
@@ -266,7 +268,7 @@ def load_service_level(path: Path, run_id: str) -> list[loader.LoadResult]:
         r3 = loader.LoadResult("order_ops", rows_read=len(wt))
         out = []
         for _, r in wt.iterrows():
-            b = br.resolve(P, str(r[cols[0]]).strip())
+            b = br.resolve(P, str(r[cols[0]]).strip(), r[cols[1]])
             d = pd.to_datetime(r[cols[3]], errors="coerce")
             if not b or pd.isna(d):
                 r3.rejected += 1
@@ -289,7 +291,7 @@ def load_reviews(path: Path, run_id: str) -> list[loader.LoadResult]:
     br = BranchResolver()
     out = []
     for _, r in df.iterrows():
-        b = br.resolve(P, str(r["ID Tienda"]).strip()) or br.resolve(P, r["Tienda"])
+        b = br.resolve(P, str(r["ID Tienda"]).strip(), r["Tienda"])
         ts = pd.to_datetime(r["Fecha de creación"], format="%d/%m/%Y - %H:%M", errors="coerce")
         if not b or pd.isna(ts):
             res.rejected += 1

@@ -68,8 +68,33 @@ def database_url() -> str:
     return f"sqlite:///{db_file}"
 
 
+AUTO_FILE = CONFIG_DIR / "branches_auto.yaml"
+
+
+def _auto() -> dict:
+    if AUTO_FILE.exists():
+        with open(AUTO_FILE, encoding="utf-8") as fh:
+            return yaml.safe_load(fh) or {}
+    return {}
+
+
+@lru_cache(maxsize=1)
+def all_branches() -> list[dict]:
+    """Tiendas de settings.yaml + las reconocidas automáticamente desde los reportes."""
+    return list(settings().get("branches") or []) + list(_auto().get("branches") or [])
+
+
+def auto_store_mapping() -> list[dict]:
+    return list(_auto().get("store_mapping") or [])
+
+
+def reload() -> None:
+    settings.cache_clear()
+    all_branches.cache_clear()
+
+
 def branch_names() -> dict[str, str]:
-    return {b["id"]: b["name"] for b in settings()["branches"]}
+    return {b["id"]: b["name"] for b in all_branches()}
 
 
 def platform_names() -> dict[str, str]:
@@ -77,21 +102,27 @@ def platform_names() -> dict[str, str]:
 
 
 def brands() -> dict[str, dict]:
-    """{brand_id: {name, platforms}}. Sin marcas configuradas = una marca única."""
+    """{brand_id: {name, platforms, code, match}}. Sin marcas configuradas = una marca única."""
     bs = settings().get("brands") or [{"id": "default", "name": settings()["business"]["name"],
                                         "platforms": list(PLATFORMS)}]
     return {b["id"]: b for b in bs}
 
 
+def groups() -> dict[str, dict]:
+    return {g["id"]: g for g in (settings().get("groups") or [])}
+
+
 def brand_of(branch_id: str | None) -> str | None:
     if branch_id is None:
         return None
-    for b in settings()["branches"]:
+    for b in all_branches():
         if b["id"] == branch_id:
             return b.get("brand", next(iter(brands())))
     return None
 
 
-def branches_of(brand_id: str | None) -> list[str]:
-    return [b["id"] for b in settings()["branches"]
-            if brand_id is None or b.get("brand", next(iter(brands()))) == brand_id]
+def branches_of(brand_id: str | list | None) -> list[str]:
+    """Tiendas de una marca, de una lista de marcas, o todas (None)."""
+    want = None if brand_id is None else ({brand_id} if isinstance(brand_id, str) else set(brand_id))
+    return [b["id"] for b in all_branches()
+            if want is None or b.get("brand", next(iter(brands()))) in want]

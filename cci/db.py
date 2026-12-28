@@ -341,9 +341,10 @@ def init_db() -> None:
     migrate_add_columns(eng)
     s = config.settings()
     upsert(branch, [{"branch_id": b["id"], "name": b["name"], "brand_id": config.brand_of(b["id"]), "active": True}
-                    for b in s["branches"]])
+                    for b in config.all_branches()])
     upsert(platform, [{"platform_id": k, "name": v["name"]} for k, v in s["platforms"].items()])
-    maps = [m for m in s.get("store_mapping", []) if m.get("external_store_id") not in (None, "", "COMPLETAR")]
+    maps = [m for m in (s.get("store_mapping") or []) + config.auto_store_mapping()
+            if m.get("external_store_id") not in (None, "", "COMPLETAR")]
     if maps:
         upsert(store_map, [{"platform_id": m["platform"], "external_store_id": str(m["external_store_id"]),
                             "branch_id": m["branch_id"]} for m in maps])

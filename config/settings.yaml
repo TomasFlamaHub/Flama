@@ -15,10 +15,26 @@ business:
   #   net   = venta neta (bruta - descuentos financiados por el local)
   headline_sales: gross
 
+# Grupos de marcas (opcional): permiten ver varias marcas juntas en el panel.
+groups:
+  - {id: gdg, name: "Grupo Delivery Gourmet", brands: [rocoto, curry, carnitas, vamosgohan, honua]}
+
 # Marcas. Cada marca se analiza por separado (filtro "Marca" del panel, informe y alertas propios).
+#   code:  prefijo corto para los IDs de tiendas creadas automáticamente
+#   match: palabras con que se reconoce la marca en el nombre de la tienda que trae cada reporte
+#          (ej. "Rocoto - Ñuñoa" -> marca rocoto, tienda "Ñuñoa"). Tiendas reconocidas así se
+#          guardan en config/branches_auto.yaml.
 brands:
-  - {id: kobo,  name: "Kobo",      platforms: [justo, rappi, ubereats]}
-  - {id: crust, name: "The Crust", platforms: [ubereats]}
+  - {id: kobo,       name: "Kobo",           code: KOB, match: ["kobo"],                       platforms: [justo, rappi, ubereats]}
+  - {id: crust,      name: "The Crust",      code: CRU, match: ["the crust", "crust"],         platforms: [justo, rappi, ubereats]}
+  - {id: rocoto,     name: "Rocoto",         code: ROC, match: ["rocoto"],                     platforms: [justo, rappi, ubereats]}
+  - {id: curry,      name: "Curry",          code: CUR, match: ["curry"],                      platforms: [justo, rappi, ubereats]}
+  - {id: carnitas,   name: "Carnitas",       code: CAR, match: ["carnitas"],                   platforms: [justo, rappi, ubereats]}
+  - {id: vamosgohan, name: "Vamos Gohan",    code: VGO, match: ["vamos gohan", "vamosgohan"],  platforms: [justo, rappi, ubereats]}
+  - {id: honua,      name: "Honua Poke",     code: HON, match: ["honua"],                      platforms: [justo, rappi, ubereats]}
+  - {id: bariloche,  name: "Bariloche",      code: BAR, match: ["bariloche"],                  platforms: [justo, rappi, ubereats]}
+  - {id: ilforno,    name: "Il Forno",       code: ILF, match: ["il forno", "ilforno"],        platforms: [justo, rappi, ubereats]}
+  - {id: pinpilinpausha, name: "Pinpilinpausha", code: PIN, match: ["pinpilinpausha", "pinpilin"], platforms: [justo, rappi, ubereats]}
 
 # Sucursales (tiendas). El id es interno y no debe cambiar nunca.
 # COMPLETAR los nombres reales y, en aliases, cómo aparece cada tienda en los reportes.
@@ -31,8 +47,7 @@ branches:
   - {id: KPENALOLEN, brand: kobo, name: "Peñalolén",    aliases: ["Kobo Sushi - Peñalolén", "Kobo Sushi - Los Presidentes", "Los Presidentes"]}
   - {id: KSANMIGUEL, brand: kobo, name: "San Miguel",   aliases: ["Kobo Sushi - San Miguel"]}
   - {id: KTOBALABA, brand: kobo,  name: "Tobalaba",     aliases: ["Kobo Sushi - Tobalaba", "Kobo Sushi - El Golf", "El Golf"]}
-  - {id: CRUST1,    brand: crust, name: "The Crust 1",  aliases: []}   # COMPLETAR (cuenta Uber de The Crust)
-  - {id: CRUST2,    brand: crust, name: "The Crust 2",  aliases: []}   # COMPLETAR
+  # Las tiendas de las demás marcas se crean solas al cargar sus reportes (config/branches_auto.yaml).
 
 platforms:
   justo:
@@ -78,7 +93,6 @@ store_mapping:
   - {platform: justo, external_store_id: "jDTNvbtCMPPAdY9b9", branch_id: KPENALOLEN}
   - {platform: justo, external_store_id: "hgqss9w2CFX7gwz4f", branch_id: KSANMIGUEL}
   - {platform: justo, external_store_id: "p9ckCANYSPxNKTkrN", branch_id: KTOBALABA}
-  # The Crust (Uber): COMPLETAR con los UUID de su cuenta
 
 # Objetivos de venta (opcionales). Si no hay objetivo, la alerta de run rate
 # compara contra la venta real de la semana/mes anterior.

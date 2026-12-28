@@ -63,7 +63,8 @@ def load_panel(start: date, end: date, branches: list[str] | None = None,
     if brand:
         allowed = set(config.branches_of(brand))
         branches = [b for b in branches if b in allowed] if branches else sorted(allowed)
-    if branches:
+        panel = panel[panel["branch_id"].isin(branches)]   # marca sin tiendas = panel vacío
+    elif branches:
         panel = panel[panel["branch_id"].isin(branches)]
     if platforms:
         panel = panel[panel["platform_id"].isin(platforms)]

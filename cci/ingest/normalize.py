@@ -54,23 +54,124 @@ def business_date(ts: pd.Series) -> pd.Series:
 
 
 class BranchResolver:
-    """Traduce el identificador de tienda que trae cada plataforma a la sucursal interna."""
+    """Traduce el identificador de tienda que trae cada plataforma a la sucursal interna.
+
+    Si la tienda no está configurada pero su nombre contiene una marca conocida (ver `match` en
+    settings.yaml), se crea sola: queda en config/branches_auto.yaml y en la base.
+    """
 
     def __init__(self) -> None:
-        s = config.settings()
+        self._load()
+
+    def _load(self) -> None:
         self.by_name: dict[str, str] = {}
-        for b in s["branches"]:
+        for b in config.all_branches():
             for key in [b["id"], b["name"], *b.get("aliases", [])]:
                 self.by_name[norm_text(key)] = b["id"]
         with db.engine().connect() as conn:
             rows = conn.execute(select(db.store_map)).all()
         self.by_store = {(r.platform_id, norm_text(r.external_store_id)): r.branch_id for r in rows}
 
-    def resolve(self, platform_id: str, value) -> str | None:
+    def resolve(self, platform_id: str, value, name=None) -> str | None:
+        ck = (platform_id, str(value), str(name))
+        if ck in getattr(self, "_cache", {}):
+            return self._cache[ck]
+        out = self._resolve(platform_id, value, name)
+        self.__dict__.setdefault("_cache", {})[ck] = out
+        return out
+
+    def _resolve(self, platform_id: str, value, name=None) -> str | None:
         key = norm_text(value)
-        if not key:
-            return None
-        return self.by_store.get((platform_id, key)) or self.by_name.get(key)
+        found = (self.by_store.get((platform_id, key)) or self.by_name.get(key)) if key else None
+        if not found and name is not None and norm_text(name):
+            found = self.by_name.get(norm_text(name))
+            if found and key and key != norm_text(name):
+                self._remember_store(platform_id, str(value).strip(), found)
+        if not found and (name is not None or value is not None):
+            found = auto_register(platform_id, str(value).strip() if key else None, str(name or value))
+            if found:
+                self._load()
+        return found
+
+    def _remember_store(self, platform_id: str, external_id: str, branch_id: str) -> None:
+        _save_auto(store_map={"platform": platform_id, "external_store_id": external_id, "branch_id": branch_id})
+        self.by_store[(platform_id, norm_text(external_id))] = branch_id
+
+
+def match_brand(name: str) -> tuple[str, str] | None:
+    """('rocoto', 'Ñuñoa') si el nombre contiene una marca conocida; None si no."""
+    n = norm_text(name)
+    best = None
+    for bid, b in config.brands().items():
+        for kw in b.get("match") or [b["name"]]:
+            k = norm_text(kw)
+            if k and re.search(rf"(^|[^a-z0-9]){re.escape(k)}([^a-z0-9]|$)", n):
+                if best is None or len(k) > len(best[2]):
+                    best = (bid, kw, k)
+    if not best:
+        return None
+    raw = str(name)
+    # quitar la marca y conectores del nombre para quedarse con la ubicación
+    loc = re.sub(re.escape(best[1]), "", raw, flags=re.I)
+    loc = unicodedata.normalize("NFKC", loc)
+    for w in ["sushi", "pizza", "pizzeria", "poke", "restaurant", "restaurante", "delivery"]:
+        loc = re.sub(rf"(?i)\b{w}\b", "", loc)
+    loc = re.sub(r"^[\s\-–·|:,]+|[\s\-–·|:,]+$", "", re.sub(r"\s+", " ", loc)).strip()
+    return best[0], (loc or "Principal")
+
+
+def auto_register(platform_id: str, external_id: str | None, name: str) -> str | None:
+    m = match_brand(name)
+    if not m:
+        return None
+    brand_id, loc = m
+    brand = config.brands()[brand_id]
+    # misma marca y misma ubicación en otra plataforma = misma tienda
+    for b in config.all_branches():
+        if b.get("brand") == brand_id and norm_text(b.get("location", b["name"])) in (norm_text(loc),
+                                                                                    norm_text(f"{brand['name']} {loc}")):
+            _save_auto(alias=(b["id"], name),
+                       store_map={"platform": platform_id, "external_store_id": external_id, "branch_id": b["id"]}
+                       if external_id else None)
+            return b["id"]
+    code = (brand.get("code") or brand_id[:3]).upper()
+    slug = re.sub(r"[^A-Z0-9]", "", norm_text(loc).upper())[: 15 - len(code)] or "X"
+    bid, i = f"{code}-{slug}", 2
+    existing = {b["id"] for b in config.all_branches()}
+    while bid in existing:
+        bid = f"{code}-{slug[: 13 - len(code)]}{i}"
+        i += 1
+    entry = {"id": bid, "brand": brand_id, "name": f"{brand['name']} {loc}" if loc != "Principal" else brand["name"],
+             "location": loc, "aliases": [name]}
+    _save_auto(branch=entry, store_map={"platform": platform_id, "external_store_id": external_id, "branch_id": bid}
+               if external_id else None)
+    db.upsert(db.branch, [{"branch_id": bid, "name": entry["name"], "brand_id": brand_id, "active": True}])
+    return bid
+
+
+def _save_auto(branch: dict | None = None, store_map: dict | None = None, alias: tuple | None = None) -> None:
+    import yaml
+    data = config._auto()
+    data.setdefault("branches", [])
+    data.setdefault("store_mapping", [])
+    if branch:
+        data["branches"].append(branch)
+    if alias:
+        for b in data["branches"]:
+            if b["id"] == alias[0] and alias[1] not in b.setdefault("aliases", []):
+                b["aliases"].append(alias[1])
+    if store_map and store_map.get("external_store_id"):
+        key = (store_map["platform"], str(store_map["external_store_id"]))
+        if key not in {(m["platform"], str(m["external_store_id"])) for m in data["store_mapping"]}:
+            data["store_mapping"].append(store_map)
+            db.upsert(db.store_map, [{"platform_id": store_map["platform"],
+                                      "external_store_id": str(store_map["external_store_id"]),
+                                      "branch_id": store_map["branch_id"]}])
+    with open(config.AUTO_FILE, "w", encoding="utf-8") as fh:
+        fh.write("# Tiendas reconocidas automáticamente desde los reportes (por la marca en su nombre).\n"
+                 "# Se puede editar: cambiar 'name' o mover un alias. No cambiar 'id'.\n")
+        yaml.safe_dump(data, fh, allow_unicode=True, sort_keys=False)
+    config.reload()
 
 
 class ProductResolver:

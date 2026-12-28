@@ -35,9 +35,9 @@ def load_funnel(path: Path, run_id: str) -> list[loader.LoadResult]:
     stores_txt = str(df["Tienda seleccionada"].dropna().iloc[0]) if df["Tienda seleccionada"].notna().any() else ""
     names = [s.strip() for s in stores_txt.splitlines() if s.strip()]
     if len(names) == 1:
-        branch = br.resolve(P, names[0])
+        branch = br.resolve(P, names[0], names[0])
     else:
-        branches = {br.resolve(P, n) for n in names}
+        branches = {br.resolve(P, n, n) for n in names}
         brands = {config.brand_of(b) for b in branches if b}
         branch = f"ALL_{brands.pop()}" if len(brands) == 1 else None
     if not branch:
@@ -93,7 +93,7 @@ def load_store_leaderboard(path: Path, run_id: str):
     br = BranchResolver()
     out = []
     for _, r in df.iterrows():
-        b = br.resolve(P, r["Tienda"])
+        b = br.resolve(P, r["Tienda"], r["Tienda"])
         if not b or s is None:
             res.rejected += 1
             continue
@@ -222,6 +222,7 @@ def load_order_history(path: Path, run_id: str):
     orders = pd.DataFrame({
         "order_id": df[wf].str.strip(),
         "store": df["UUID de la tienda"].str.strip(),
+        "store_name": df["Restaurante"],
         "created_at": pd.to_datetime(df["Hora del pedido del cliente"], errors="coerce"),
         "status": status.map(lambda s: UBER_STATUS.get(s, f"?{s}")),
         "gross_amount": _n(df["Valor del recibo"]),
@@ -232,7 +233,8 @@ def load_order_history(path: Path, run_id: str):
     res = loader.LoadResult("order_ops", rows_read=len(df))
     f = lambda c: pd.to_numeric(df[c], errors="coerce") if c in df.columns else pd.Series(float("nan"), index=df.index)  # noqa: E731
     ops = pd.DataFrame({
-        "order_id": orders["order_id"], "store": orders["store"], "ts": orders["created_at"],
+        "order_id": orders["order_id"], "store": orders["store"], "store_name": orders["store_name"],
+        "ts": orders["created_at"],
         "prep_expected_min": f("Tiempo original de preparación"),
         "courier_wait_min": f("Tiempo de espera del repartidor (restaurante)"),
         "avoidable_wait_min": f("Tiempo de espera evitable del socio de la App (restaurante)"),
@@ -245,7 +247,7 @@ def load_order_history(path: Path, run_id: str):
     ops["business_date"] = business_date(ops["ts"])
     out = []
     for r in ops.itertuples():
-        b = br.resolve(P, r.store)
+        b = br.resolve(P, r.store, r.store_name)
         if not b:
             res.rejected += 1
             continue
@@ -270,9 +272,10 @@ def load_downtime(path: Path, run_id: str):
     df = _clean_cols(pd.read_csv(path, dtype=str, encoding="utf-8-sig"))
     for c in ["Menú disponible", "Restaurante conectado", "Restaurante desconectado"]:
         df[c] = _n(df[c])
-    g = df.groupby(["UUID de la tienda", "Fecha"], as_index=False)[
+    g = df.groupby(["UUID de la tienda", "Restaurante", "Fecha"], as_index=False)[
         ["Menú disponible", "Restaurante conectado", "Restaurante desconectado"]].sum()
-    sd = pd.DataFrame({"store": g["UUID de la tienda"], "date": pd.to_datetime(g["Fecha"]).dt.date,
+    sd = pd.DataFrame({"store": g["UUID de la tienda"], "store_name": g["Restaurante"],
+                       "date": pd.to_datetime(g["Fecha"]).dt.date,
                        "scheduled_minutes": g["Menú disponible"], "open_minutes": g["Restaurante conectado"],
                        "offline_minutes": g["Restaurante desconectado"]})
     sd = sd[sd["scheduled_minutes"] > 0]
@@ -312,7 +315,8 @@ def load_earnings_items(path: Path, run_id: str):
     ts = pd.to_datetime(comp["Fecha del pedido"] + " " + comp["Hora a la que se aceptó el pedido"].fillna("12:00"),
                         format="%d/%m/%y %H:%M", errors="coerce")
     fin = pd.DataFrame({
-        "order_id": comp["wf"], "store": comp["UUID de la tienda"], "created_at": ts, "status": "completed",
+        "order_id": comp["wf"], "store": comp["UUID de la tienda"], "store_name": comp["Nombre de la tienda"],
+        "created_at": ts, "status": "completed",
         "gross_amount": comp["Ventas (con IVA)"],
         "discount_merchant": -(comp["Promociones en artículos (con IVA)"] + comp["Ajustes de precios (con IVA)"]),
         "discount_platform": 0.0,
@@ -344,10 +348,11 @@ def load_earnings_items(path: Path, run_id: str):
     if not ref.empty:
         ref["monto"] = -(ref["Cargo por error en el pedido (sin IVA)"] + ref["IVA sobre el cargo por error en el pedido"])
         g = ref.groupby("wf").agg(monto=("monto", "sum"), fecha=("Fecha del pedido", "first"),
-                                  store=("UUID de la tienda", "first"),
+                                  store=("UUID de la tienda", "first"), store_name=("Nombre de la tienda", "first"),
                                   estados=("Estado del pedido", lambda s: ", ".join(sorted(set(s))))).reset_index()
         g = g[g["monto"].abs() > 0.5]
         adj = pd.DataFrame({"adjustment_id": "err-" + g["wf"], "order_id": g["wf"], "store": g["store"],
+                            "store_name": g["store_name"],
                             "date": pd.to_datetime(g["fecha"], format="%d/%m/%y").dt.date, "amount": g["monto"],
                             "kind": "reembolso_error", "reason": g["estados"]})
         results.append(loader.load_adjustments(adj, P, run_id, path.name))
@@ -369,7 +374,7 @@ def load_earnings_items(path: Path, run_id: str):
         br = BranchResolver()
         rows = []
         for _, r in oth.iterrows():
-            b = br.resolve(P, str(r["UUID de la tienda"]).strip())
+            b = br.resolve(P, str(r["UUID de la tienda"]).strip(), r.get("Nombre de la tienda"))
             d = pd.to_datetime(r["Fecha del pedido"], format="%d/%m/%y", errors="coerce")
             if not b or pd.isna(d):
                 res.rejected += 1
