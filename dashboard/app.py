@@ -1552,10 +1552,15 @@ def page_mes_vs_anterior():
     pan = pan[(pan["business_date"] >= prev) & (pan["business_date"] <= fin_mes) & pan["branch_id"].isin(tiendas)]
     _todas = _daily_sessions(prev, fin_mes, list(PN), tiendas)
     con_ses = sorted(set(_todas["platform_id"])) if not _todas.empty else []
-    opciones = [p for p in (sel_p or list(PN)) if p in con_ses] or [p for p in (sel_p or list(PN))]
+    con_ord = set(pan.loc[pan["orders"] > 0, "platform_id"])
+    opciones = [p for p in (sel_p or list(PN)) if p in con_ord or p in con_ses] or list(sel_p or PN)
     plats = st.multiselect("Plataformas", opciones, default=opciones, format_func=PN.get, key="mvm_plats",
-                           help="Por defecto solo las plataformas con sesiones diarias cargadas, para que órdenes, "
-                                "sesiones y conversión hablen del mismo universo.") or opciones
+                           help="Órdenes: todas las plataformas elegidas. Sesiones y conversión: solo las que tienen "
+                                "sesiones diarias cargadas.") or opciones
+    sin_ses = [PN[p] for p in plats if p not in con_ses]
+    if sin_ses:
+        st.caption(f"⚠️ Sin sesiones diarias cargadas para: {', '.join(sin_ses)}. Sus órdenes están en las barras "
+                   "naranjas, pero no entran en sesiones ni en conversión.")
     ses = _daily_sessions(prev, fin_mes, plats, tiendas)
     ordenes = pan[pan["platform_id"].isin(plats)].groupby("business_date")["orders"].sum()
     sd = ses.groupby("business_date")[["sessions", "orders_f"]].sum() if len(ses) else pd.DataFrame(
