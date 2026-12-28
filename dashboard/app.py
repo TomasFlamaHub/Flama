@@ -413,6 +413,9 @@ def entity_view(by: str, names: dict, page_title: str):
     t["proy_mes"] = t[by].map(rrm["sales_proj"])
     t.insert(0, "nombre", t[by].map(names))
     show = t.drop(columns=[by, "venta_base"]).copy()
+    for c in show.columns:
+        if c != "nombre":
+            show[c] = pd.to_numeric(show[c], errors="coerce").astype(float)
     for c in ["ticket", "venta", "liquidacion", "resarcimientos", "proy_semana", "proy_mes"]:
         show[c] = show[c].round(0)
     for c in ["var_venta", "var_ordenes", "var_ticket", "var_sesiones", "conversion", "disponibilidad",
