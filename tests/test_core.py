@@ -158,3 +158,11 @@ def test_zip_in_inbox_is_expanded(tmp_path):
     out = files.ingest_inbox(inbox, done)
     assert [o["status"] for o in out] == ["ok"]
     assert not list(inbox.glob("*.zip"))
+
+
+def test_funnel_store_text_for_whole_brand():
+    from cci.ingest.loader import _brand_all
+    assert _brand_all("Rocoto", "rappi") == "ALL_rocoto"
+    assert _brand_all("TODAS Vamos Gohan", "ubereats") == "ALL_vamosgohan"
+    assert _brand_all("Il Forno (todas)", "ubereats") == "ALL_ilforno"
+    assert _brand_all("Kobo Sushi - La Reina", "ubereats") is None

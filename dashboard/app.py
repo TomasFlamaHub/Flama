@@ -1403,15 +1403,24 @@ def _daily_sessions(a: date, b: date, plats: list) -> pd.DataFrame:
             a=a.isoformat(), b=b.isoformat())
     if f.empty:
         return pd.DataFrame(columns=["business_date", "platform_id", "sessions", "orders_f", "estimated"])
-    f = f[f["branch_id"].isin(SB) & f["platform_id"].isin(plats)].copy()
+    f = f[f["platform_id"].isin(plats)].copy()
     f["business_date"] = pd.to_datetime(f["start_date"]).dt.date
+    f["brand"] = f["branch_id"].map(lambda x: x[4:] if str(x).startswith("ALL_") else config.brand_of(x))
+    store_rows = f[f["branch_id"].isin(SB)]
+    # sin tienda elegida: se usan también las filas "todas las tiendas de la marca" donde no hay detalle por tienda
+    brand_rows = f[f["branch_id"].isin([f"ALL_{x}" for x in SEL_BRANDS])] if not sel_b else f.iloc[0:0]
+    have = set(zip(store_rows["business_date"], store_rows["platform_id"], store_rows["brand"]))
+    brand_rows = brand_rows[[k not in have for k in zip(brand_rows["business_date"], brand_rows["platform_id"],
+                                                        brand_rows["brand"])]]
+    f = pd.concat([store_rows, brand_rows])
     rows = []
     for r in f.itertuples():
         if pd.notna(r.menu_views) and r.menu_views:
             rows.append((r.business_date, r.platform_id, r.branch_id, float(r.menu_views),
                          float(r.orders) if pd.notna(r.orders) else None, False))
         elif pd.notna(r.conversion_reported) and r.conversion_reported:
-            o = panel[(panel["business_date"] == r.business_date) & (panel["branch_id"] == r.branch_id)
+            scope_b = config.branches_of(r.brand) if str(r.branch_id).startswith("ALL_") else [r.branch_id]
+            o = panel[(panel["business_date"] == r.business_date) & (panel["branch_id"].isin(scope_b))
                       & (panel["platform_id"] == r.platform_id)]["orders"].sum()
             if o:
                 rows.append((r.business_date, r.platform_id, r.branch_id, o / r.conversion_reported, float(o), True))

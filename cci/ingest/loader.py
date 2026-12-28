@@ -226,11 +226,7 @@ def load_funnel(df: pd.DataFrame, platform_id: str, run_id: str, source: str, is
     out = []
     for _, r in df.iterrows():
         st = str(r["store"]).strip()
-        if norm_text(st) in ("todas", "all", "total"):
-            brands = [b for b, v in config.brands().items() if platform_id in v["platforms"]]
-            b = f"ALL_{r.get('brand') or (brands[0] if brands else 'kobo')}"
-        else:
-            b = resolver.resolve(platform_id, st)
+        b = _brand_all(st, platform_id) or resolver.resolve(platform_id, st)
         if not b:
             res.rejected += 1
             res.issue("error", "sucursal_desconocida", f"Tienda no mapeada en embudo: {st}", platform_id)
@@ -253,11 +249,7 @@ def load_campaigns(df: pd.DataFrame, platform_id: str, run_id: str, source: str,
     out = []
     for _, r in df.iterrows():
         st = str(r["store"]).strip()
-        if norm_text(st) in ("todas", "all", "total"):
-            brands = [b for b, v in config.brands().items() if platform_id in v["platforms"]]
-            b = f"ALL_{brands[0] if brands else 'kobo'}"
-        else:
-            b = resolver.resolve(platform_id, st)
+        b = _brand_all(st, platform_id) or resolver.resolve(platform_id, st)
         if not b:
             res.rejected += 1
             res.issue("error", "sucursal_desconocida", f"Tienda no mapeada en campañas: {st}", platform_id)
@@ -271,6 +263,19 @@ def load_campaigns(df: pd.DataFrame, platform_id: str, run_id: str, source: str,
                     "source": source, "run_id": run_id})
     res.inserted, res.updated = db.upsert(db.campaigns, out)
     return res
+
+
+def _brand_all(st: str, platform_id: str) -> str | None:
+    """'TODAS', 'Rocoto', 'Rocoto (todas)', 'TODAS Rocoto' -> ALL_<marca> (todas las tiendas de la marca)."""
+    n = norm_text(st).replace("(todas)", "").replace("todas las tiendas", "").strip()
+    n = n.replace("todas", "").strip(" -()")
+    if not n:
+        brands = [b for b, v in config.brands().items() if platform_id in v["platforms"]]
+        return f"ALL_{brands[0] if brands else 'kobo'}"
+    for bid, b in config.brands().items():
+        if n in {norm_text(b["name"]), norm_text(bid), *(norm_text(k) for k in b.get("match") or [])}:
+            return f"ALL_{bid}"
+    return None
 
 
 LOADERS = {
