@@ -136,8 +136,8 @@ def ingest_file(path: Path, mapping: dict, is_demo: bool = False) -> str:
 
 def native_parsers():
     """Lectores específicos de reportes reales (formatos complejos: varias hojas, encabezados en 2 filas)."""
-    from . import justo_export, pedidosya, rappi, ubereats
-    return rappi.PARSERS + ubereats.PARSERS + pedidosya.PARSERS + justo_export.PARSERS
+    from . import justo_export, pedidosya, rappi, uber_ads, ubereats
+    return rappi.PARSERS + ubereats.PARSERS + uber_ads.PARSERS + pedidosya.PARSERS + justo_export.PARSERS
 
 
 def match_parser(path: Path):

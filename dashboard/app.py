@@ -1376,24 +1376,81 @@ def page_ads():
                 "Campañas / Anuncios) muestran ventas y pedidos atribuidos a cada campaña; ver docs/09_ads_campanas.md "
                 "para descargarlos con Claude en Chrome. Con eso se calcula ROAS y costo por pedido de cada campaña.")
         return
-    cp["Tienda"] = cp["branch_id"].map(lambda x: BN_ALL.get(x, "Todas"))
-    cp["Plataforma"] = cp["platform_id"].map(PN_ALL)
-    cp["ROAS"] = (cp["sales"] / cp["spend"]).where(cp["spend"] > 0).fillna(cp["roas_reported"])
-    cp["Costo por pedido"] = (cp["spend"] / cp["orders"]).where(cp["orders"] > 0)
-    cp["CTR %"] = (cp["clicks"] / cp["impressions"] * 100).where(cp["impressions"] > 0)
-    cp["Conv. clic→pedido %"] = (cp["orders"] / cp["clicks"] * 100).where(cp["clicks"] > 0)
-    show = cp[["Plataforma", "kind", "campaign", "Tienda", "start_date", "end_date", "spend", "orders", "sales",
-               "new_customers", "ROAS", "Costo por pedido", "CTR %", "Conv. clic→pedido %"]].rename(
-        columns={"kind": "Tipo", "campaign": "Campaña", "start_date": "Desde", "end_date": "Hasta", "spend": "Inversión",
-                 "orders": "Pedidos", "sales": "Ventas atribuidas", "new_customers": "Clientes nuevos"})
-    st.dataframe(show.sort_values("ROAS"), hide_index=True, use_container_width=True,
-                 column_config={"Inversión": loc, "Ventas atribuidas": loc, "Costo por pedido": loc,
-                                "ROAS": st.column_config.NumberColumn(format="%.1fx"),
-                                "CTR %": pc, "Conv. clic→pedido %": pc})
-    bad = show[(show["ROAS"].notna()) & (show["ROAS"] < 3)]
-    if not bad.empty:
-        st.warning(f"{len(bad)} campaña(s) con ROAS menor a 3x (por cada $1 invertido vuelven menos de $3 en ventas): "
-                   "revisar segmentación, tienda y horario, o pausarlas.")
+    marcas_sel = set(SEL_BRANDS)
+    cp = cp[cp["branch_id"].isin(SB) | cp["branch_id"].isin([f"ALL_{m}" for m in marcas_sel])]
+    if sel_p:
+        cp = cp[cp["platform_id"].isin(sel_p)]
+    tiendas_tot = cp[cp["kind"] == "ads_tienda"].copy()
+    cp = cp[cp["kind"] != "ads_tienda"].copy()
+    # campañas con datos por día: se suman solo los días dentro del período elegido
+    diarias = cp["start_date"] == cp["end_date"]
+    dia = cp[diarias].copy()
+    dia = dia[(pd.to_datetime(dia["start_date"]).dt.date >= a) & (pd.to_datetime(dia["start_date"]).dt.date <= b)]
+    num_cols = ["spend", "impressions", "clicks", "orders", "sales", "new_customers"]
+    if not dia.empty:
+        dia = dia.groupby(["platform_id", "kind", "campaign", "branch_id"], as_index=False).agg(
+            start_date=("start_date", "min"), end_date=("end_date", "max"),
+            **{c: (c, lambda x: x.sum(min_count=1)) for c in num_cols})
+        dia["roas_reported"] = None
+    cp = pd.concat([cp[~diarias], dia], ignore_index=True)
+    if cp.empty:
+        st.info("Sin datos por campaña para el período y los filtros elegidos.")
+    else:
+        cp["Tienda"] = cp["branch_id"].map(lambda x: BN_ALL.get(x) or (
+            f"Todas ({BRANDS.get(str(x)[4:], {}).get('name', '')})" if str(x).startswith("ALL_") else x))
+        cp["Plataforma"] = cp["platform_id"].map(PN_ALL)
+        cp["ROAS"] = (cp["sales"] / cp["spend"]).where(cp["spend"] > 0).fillna(cp["roas_reported"])
+        cp["Costo por pedido"] = (cp["spend"] / cp["orders"]).where(cp["orders"] > 0)
+        cp["CTR %"] = (cp["clicks"] / cp["impressions"] * 100).where(cp["impressions"] > 0)
+        cp["Conv. clic→pedido %"] = (cp["orders"] / cp["clicks"] * 100).where(cp["clicks"] > 0)
+        show = cp[["Plataforma", "kind", "campaign", "Tienda", "start_date", "end_date", "spend", "orders", "sales",
+                   "new_customers", "ROAS", "Costo por pedido", "CTR %", "Conv. clic→pedido %"]].rename(
+            columns={"kind": "Tipo", "campaign": "Campaña", "start_date": "Desde", "end_date": "Hasta",
+                     "spend": "Inversión", "orders": "Pedidos", "sales": "Ventas atribuidas",
+                     "new_customers": "Clientes nuevos"})
+        st.dataframe(show.sort_values("ROAS"), hide_index=True, use_container_width=True,
+                     column_config={"Inversión": loc, "Ventas atribuidas": loc, "Costo por pedido": loc,
+                                    "ROAS": st.column_config.NumberColumn(format="%.1fx"),
+                                    "CTR %": pc, "Conv. clic→pedido %": pc})
+        st.caption("Uber Ads Manager: campañas con detalle diario, sumadas solo en los días del período elegido. "
+                   "Ventas y pedidos atribuidos según Uber (quien vio o hizo clic en el anuncio y luego pidió). "
+                   "La inversión es neta de IVA; el reporte de ganancias de Uber la descuenta con IVA.")
+        bad = show[(show["ROAS"].notna()) & (show["ROAS"] < 3)]
+        if not bad.empty:
+            st.warning(f"{len(bad)} campaña(s) con ROAS menor a 3x (por cada $1 invertido vuelven menos de $3 en "
+                       "ventas): revisar segmentación, tienda y horario, o pausarlas.")
+
+    # gasto real por tienda según el portal de anuncios + resultados por tienda
+    spd = sql("SELECT platform_id, branch_id, business_date, spend_real, spend_billed, uber_credits FROM ad_spend "
+              "WHERE business_date BETWEEN :a AND :b", a=a.isoformat(), b=b.isoformat())
+    spd = spd[spd["branch_id"].isin(SB)] if not spd.empty else spd
+    if not spd.empty or not tiendas_tot.empty:
+        st.markdown("##### Anuncios por tienda")
+        if not spd.empty:
+            g = spd.groupby("branch_id", as_index=False)[["spend_real", "spend_billed", "uber_credits"]].sum().round(0)
+            g.insert(0, "Tienda", g["branch_id"].map(BN_ALL))
+            st.dataframe(g.drop(columns="branch_id").rename(columns={
+                "spend_real": "Gasto real", "spend_billed": "Gasto facturado", "uber_credits": "Créditos Uber"}),
+                hide_index=True, use_container_width=True,
+                column_config={c: loc for c in ["Gasto real", "Gasto facturado", "Créditos Uber"]})
+            st.caption(f"Gasto en anuncios por tienda del {a:%d/%m} al {b:%d/%m} según Uber Ads Manager (sin IVA).")
+        if not tiendas_tot.empty:
+            per = tiendas_tot.assign(p=tiendas_tot["start_date"].astype(str) + " → " + tiendas_tot["end_date"].astype(str))
+            opciones = sorted(per["p"].unique(), reverse=True)
+            elegido = st.selectbox("Resultados atribuidos por tienda · período del reporte", opciones, key="ads_tienda_p")
+            t = per[per["p"] == elegido].copy()
+            t["Tienda"] = t["branch_id"].map(BN_ALL)
+            t["ROAS"] = (t["sales"] / t["spend"]).where(t["spend"] > 0)
+            t["Costo por pedido"] = (t["spend"] / t["orders"]).where(t["orders"] > 0)
+            t["CTR %"] = (t["clicks"] / t["impressions"] * 100).where(t["impressions"] > 0)
+            t["Conv. clic→pedido %"] = (t["orders"] / t["clicks"] * 100).where(t["clicks"] > 0)
+            st.dataframe(t[["Tienda", "spend", "impressions", "clicks", "orders", "sales", "ROAS", "Costo por pedido",
+                            "CTR %", "Conv. clic→pedido %"]].rename(columns={
+                "spend": "Inversión", "impressions": "Vistas", "clicks": "Clics", "orders": "Pedidos",
+                "sales": "Ventas atribuidas"}).sort_values("ROAS"), hide_index=True, use_container_width=True,
+                column_config={"Inversión": loc, "Ventas atribuidas": loc, "Costo por pedido": loc,
+                               "Vistas": loc, "Clics": loc, "ROAS": st.column_config.NumberColumn(format="%.1fx"),
+                               "CTR %": pc, "Conv. clic→pedido %": pc})
 
 
 def _daily_sessions(a: date, b: date, plats: list, branches: list | None = None) -> pd.DataFrame:

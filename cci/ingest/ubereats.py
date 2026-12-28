@@ -372,7 +372,7 @@ def load_earnings_items(path: Path, run_id: str):
     if not oth.empty:
         res = loader.LoadResult("costs", rows_read=len(oth))
         br = BranchResolver()
-        rows = []
+        rows, seen = [], {}
         for _, r in oth.iterrows():
             b = br.resolve(P, str(r["UUID de la tienda"]).strip(), r.get("Nombre de la tienda"))
             d = pd.to_datetime(r["Fecha del pedido"], format="%d/%m/%y", errors="coerce")
@@ -382,7 +382,10 @@ def load_earnings_items(path: Path, run_id: str):
             desc = str(r.get("Descripción de otros pagos") or "")
             amt = -float(r["Otras ganancias"])
             kind = "ads" if "anuncio" in desc.lower() else "otro"
-            key = f"{b}|{d.date()}|{desc}|{amt}|{r.get('Id. de referencia de ganancias')}|{r.get('Fecha de pago')}"
+            # sin fecha de pago ni ID de referencia: cambian entre descargas del mismo período y duplicaban el cargo
+            base = f"{b}|{d.date()}|{desc}|{amt:.2f}"
+            seen[base] = seen.get(base, 0) + 1
+            key = f"{base}|{seen[base]}"
             rows.append({"platform_id": P, "cost_id": _hl.sha1(key.encode()).hexdigest()[:24], "branch_id": b,
                          "business_date": d.date(), "kind": kind, "amount": amt, "description": desc,
                          "is_demo": False, "source": path.name, "run_id": run_id})

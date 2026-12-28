@@ -277,6 +277,19 @@ campaigns = Table(  # resultado por campaña / oferta (Ads y promociones), segú
     Column("source", String(300)), Column("run_id", String(40)),
 )
 
+ad_spend = Table(  # gasto de Ads por campaña, tienda y día, según el portal de anuncios (Uber Ads Manager)
+    "ad_spend", metadata,
+    Column("platform_id", String(16), primary_key=True),
+    Column("campaign_id", String(64), primary_key=True),
+    Column("branch_id", String(16), primary_key=True),
+    Column("business_date", Date, primary_key=True),
+    Column("campaign", String(200)),
+    Column("spend_real", Float),        # gasto real en anuncios
+    Column("spend_billed", Float),      # gasto facturado (descontado de la liquidación)
+    Column("uber_credits", Float),      # créditos / cofinanciamiento de la plataforma
+    Column("source", String(300)), Column("run_id", String(40)),
+)
+
 ingestion_run = Table(
     "ingestion_run", metadata,
     Column("run_id", String(40), primary_key=True),
@@ -363,6 +376,7 @@ def init_db() -> None:
                      "aliases": _json.dumps(b.get("aliases") or [], ensure_ascii=False)}
                     for b in config.all_branches(include_db=False)])
     upsert(platform, [{"platform_id": k, "name": v["name"]} for k, v in s["platforms"].items()])
+    dedupe_costs()
     maps = [m for m in (s.get("store_mapping") or []) + config.auto_store_mapping()
             if m.get("external_store_id") not in (None, "", "COMPLETAR")]
     if maps:
@@ -464,6 +478,20 @@ def insert_rows(table: Table, rows: list[dict]) -> None:
     if rows:
         with engine().begin() as conn:
             conn.execute(table.insert(), rows)
+
+
+def dedupe_costs() -> int:
+    """Quita cargos repetidos que entraron desde dos descargas distintas del mismo período (mismo cargo:
+    plataforma, tienda, día, descripción y monto). Dentro de un mismo archivo no se toca nada."""
+    with engine().begin() as conn:
+        r = conn.execute(text("""
+            DELETE FROM costs WHERE platform_id IN ('ubereats', 'pedidosya') AND source <> (
+                SELECT MIN(c2.source) FROM costs c2
+                WHERE c2.platform_id = costs.platform_id AND c2.branch_id = costs.branch_id
+                  AND c2.business_date = costs.business_date AND c2.kind = costs.kind
+                  AND COALESCE(c2.description, '') = COALESCE(costs.description, '')
+                  AND ROUND(CAST(c2.amount AS NUMERIC), 2) = ROUND(CAST(costs.amount AS NUMERIC), 2))"""))
+        return r.rowcount or 0
 
 
 def execute(sql: str, params: dict | None = None) -> None:
