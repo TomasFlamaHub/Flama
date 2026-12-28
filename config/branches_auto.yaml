@@ -1,0 +1,317 @@
+# Tiendas reconocidas automáticamente desde los reportes (por la marca en su nombre).
+# Se puede editar: cambiar 'name' o mover un alias. No cambiar 'id'.
+branches:
+- id: ROC-LASCONDES
+  brand: rocoto
+  name: Rocoto Las Condes
+  location: Las Condes
+  aliases:
+  - Rocoto Las Condes
+- id: POL-NUNOA
+  brand: lapolleria
+  name: La Pollería Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - La Pollería Ñuñoa
+- id: POL-SANTIAGO
+  brand: lapolleria
+  name: La Pollería Santiago
+  location: Santiago
+  aliases:
+  - La Polleria Santiago
+- id: CUR-SANTIAGO
+  brand: curry
+  name: Curry Santiago
+  location: Santiago
+  aliases:
+  - Curry Comida Thai - Santiago
+- id: DGO-SANTIAGO
+  brand: deliverygourmet
+  name: Delivery Gourmet Santiago
+  location: Santiago
+  aliases:
+  - Delivery Gourmet Santiago
+  - Delivery Gourmet Santiago --
+- id: DGO-PROVIDENCIA
+  brand: deliverygourmet
+  name: Delivery Gourmet Providencia
+  location: Providencia
+  aliases:
+  - Delivery Gourmet Providencia
+  - Delivery Gourmet Providencia --
+- id: DGO-VITACURA
+  brand: deliverygourmet
+  name: Delivery Gourmet Vitacura
+  location: Vitacura
+  aliases:
+  - Delivery Gourmet Vitacura
+- id: ROC-NUNOA
+  brand: rocoto
+  name: Rocoto Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Rocoto Ñuñoa
+- id: ROC-SANTIAGO
+  brand: rocoto
+  name: Rocoto Santiago
+  location: Santiago
+  aliases:
+  - Rocoto Santiago
+- id: DGO-LASCONDES
+  brand: deliverygourmet
+  name: Delivery Gourmet Las Condes
+  location: Las Condes
+  aliases:
+  - Delivery Gourmet Las Condes
+  - Delivery Gourmet Las Condes --
+- id: DGO-NUNOA
+  brand: deliverygourmet
+  name: Delivery Gourmet Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Delivery Gourmet  Ñuñoa
+  - Delivery Gourmet Ñuñoa --
+- id: CAR-LASCONDES
+  brand: carnitas
+  name: Carnitas Las Condes
+  location: Las Condes
+  aliases:
+  - Carnitas Las Condes
+- id: CAR-NUNOA
+  brand: carnitas
+  name: Carnitas Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Carnitas Ñuñoa
+- id: CAR-VITACURA
+  brand: carnitas
+  name: Carnitas Vitacura
+  location: Vitacura
+  aliases:
+  - Carnitas Vitacura
+- id: CAR-SANTIAGOCENT
+  brand: carnitas
+  name: Carnitas Santiago Centro
+  location: Santiago Centro
+  aliases:
+  - Carnitas Santiago Centro
+- id: CUR-PROVIDENCIA
+  brand: curry
+  name: Curry Providencia
+  location: Providencia
+  aliases:
+  - Curry Comida Thai - Providencia
+- id: ROC-PROVIDENCIA
+  brand: rocoto
+  name: Rocoto Providencia
+  location: Providencia
+  aliases:
+  - Rocoto Providencia
+- id: POL-VITACURA
+  brand: lapolleria
+  name: La Pollería Vitacura
+  location: Vitacura
+  aliases:
+  - La Pollería Vitacura
+- id: VGO-VITACURA
+  brand: vamosgohan
+  name: Vamos Gohan Vitacura
+  location: Vitacura
+  aliases:
+  - Vamos Gohan! Vitacura
+- id: VGO-NUNOA
+  brand: vamosgohan
+  name: Vamos Gohan Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Vamos Gohan! Ñuñoa
+- id: HON-LASCONDES
+  brand: honua
+  name: Honua Poke Las Condes
+  location: Las Condes
+  aliases:
+  - Honua Poke! Las Condes
+- id: HON-SANTIAGO
+  brand: honua
+  name: Honua Poke Santiago
+  location: Santiago
+  aliases:
+  - Honua Poke! Santiago
+- id: VGO-SANTIAGO
+  brand: vamosgohan
+  name: Vamos Gohan Santiago
+  location: Santiago
+  aliases:
+  - Vamos Gohan! Santiago
+- id: VGO-LASCONDES
+  brand: vamosgohan
+  name: Vamos Gohan Las Condes
+  location: Las Condes
+  aliases:
+  - Vamos Gohan! Las Condes
+- id: HON-VITACURA
+  brand: honua
+  name: Honua Poke Vitacura
+  location: Vitacura
+  aliases:
+  - Honua Poke! Vitacura
+- id: HON-NUNOA
+  brand: honua
+  name: Honua Poke Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Honua Poke! Ñuñoa
+- id: ROC-VITACURA
+  brand: rocoto
+  name: Rocoto Vitacura
+  location: Vitacura
+  aliases:
+  - Rocoto Vitacura
+- id: CUR-VITACURA
+  brand: curry
+  name: Curry Vitacura
+  location: Vitacura
+  aliases:
+  - Curry Comida Thai - Vitacura
+- id: CAR-PROVIDENCIA
+  brand: carnitas
+  name: Carnitas Providencia
+  location: Providencia
+  aliases:
+  - Carnitas - Providencia
+- id: CUR-NUNOA
+  brand: curry
+  name: Curry Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Curry Comida Thai - Ñuñoa
+- id: CUR-LASCONDES
+  brand: curry
+  name: Curry Las Condes
+  location: Las Condes
+  aliases:
+  - Curry Comida Thai - Las Condes
+- id: MAS-PROVIDENCIA
+  brand: masala
+  name: Masala Providencia
+  location: Providencia
+  aliases:
+  - Masala Providencia - Comida India
+- id: MAS-VITACURA
+  brand: masala
+  name: Masala Vitacura
+  location: Vitacura
+  aliases:
+  - Masala Vitacura - Comida India
+store_mapping:
+- platform: pedidosya
+  external_store_id: '11523'
+  branch_id: ROC-LASCONDES
+- platform: pedidosya
+  external_store_id: '123590'
+  branch_id: POL-NUNOA
+- platform: pedidosya
+  external_store_id: '145536'
+  branch_id: POL-SANTIAGO
+- platform: pedidosya
+  external_store_id: '145538'
+  branch_id: CUR-SANTIAGO
+- platform: pedidosya
+  external_store_id: '227679'
+  branch_id: DGO-SANTIAGO
+- platform: pedidosya
+  external_store_id: '227682'
+  branch_id: DGO-PROVIDENCIA
+- platform: pedidosya
+  external_store_id: '227686'
+  branch_id: DGO-VITACURA
+- platform: pedidosya
+  external_store_id: '27800'
+  branch_id: ROC-NUNOA
+- platform: pedidosya
+  external_store_id: '33348'
+  branch_id: ROC-SANTIAGO
+- platform: pedidosya
+  external_store_id: '369825'
+  branch_id: DGO-LASCONDES
+- platform: pedidosya
+  external_store_id: '369827'
+  branch_id: DGO-NUNOA
+- platform: pedidosya
+  external_store_id: '379186'
+  branch_id: CAR-LASCONDES
+- platform: pedidosya
+  external_store_id: '384257'
+  branch_id: CAR-NUNOA
+- platform: pedidosya
+  external_store_id: '384259'
+  branch_id: CAR-VITACURA
+- platform: pedidosya
+  external_store_id: '389824'
+  branch_id: CAR-SANTIAGOCENT
+- platform: pedidosya
+  external_store_id: '42400'
+  branch_id: CUR-PROVIDENCIA
+- platform: pedidosya
+  external_store_id: '502997'
+  branch_id: ROC-PROVIDENCIA
+- platform: pedidosya
+  external_store_id: '507509'
+  branch_id: POL-VITACURA
+- platform: pedidosya
+  external_store_id: '516578'
+  branch_id: VGO-VITACURA
+- platform: pedidosya
+  external_store_id: '516581'
+  branch_id: VGO-NUNOA
+- platform: pedidosya
+  external_store_id: '518129'
+  branch_id: HON-LASCONDES
+- platform: pedidosya
+  external_store_id: '518142'
+  branch_id: HON-SANTIAGO
+- platform: pedidosya
+  external_store_id: '518145'
+  branch_id: VGO-SANTIAGO
+- platform: pedidosya
+  external_store_id: '519345'
+  branch_id: VGO-LASCONDES
+- platform: pedidosya
+  external_store_id: '519360'
+  branch_id: HON-VITACURA
+- platform: pedidosya
+  external_store_id: '520145'
+  branch_id: HON-NUNOA
+- platform: pedidosya
+  external_store_id: '530605'
+  branch_id: DGO-LASCONDES
+- platform: pedidosya
+  external_store_id: '530612'
+  branch_id: DGO-SANTIAGO
+- platform: pedidosya
+  external_store_id: '530617'
+  branch_id: DGO-NUNOA
+- platform: pedidosya
+  external_store_id: '530619'
+  branch_id: DGO-PROVIDENCIA
+- platform: pedidosya
+  external_store_id: '54448'
+  branch_id: ROC-VITACURA
+- platform: pedidosya
+  external_store_id: '54449'
+  branch_id: CUR-VITACURA
+- platform: pedidosya
+  external_store_id: '566836'
+  branch_id: CAR-PROVIDENCIA
+- platform: pedidosya
+  external_store_id: '566867'
+  branch_id: CUR-NUNOA
+- platform: pedidosya
+  external_store_id: '566914'
+  branch_id: CUR-LASCONDES
+- platform: pedidosya
+  external_store_id: '67962'
+  branch_id: MAS-PROVIDENCIA
+- platform: pedidosya
+  external_store_id: '67963'
+  branch_id: MAS-VITACURA

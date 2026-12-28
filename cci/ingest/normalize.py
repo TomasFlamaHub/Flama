@@ -98,6 +98,11 @@ class BranchResolver:
         self.by_store[(platform_id, norm_text(external_id))] = branch_id
 
 
+def _accent_insensitive(kw: str) -> str:
+    groups = {"a": "[aáàä]", "e": "[eéèë]", "i": "[iíìï]", "o": "[oóòö]", "u": "[uúùü]", "n": "[nñ]"}
+    return "".join(groups.get(ch, re.escape(ch)) for ch in norm_text(kw))
+
+
 def match_brand(name: str) -> tuple[str, str] | None:
     """('rocoto', 'Ñuñoa') si el nombre contiene una marca conocida; None si no."""
     n = norm_text(name)
@@ -112,11 +117,15 @@ def match_brand(name: str) -> tuple[str, str] | None:
         return None
     raw = str(name)
     # quitar la marca y conectores del nombre para quedarse con la ubicación
-    loc = re.sub(re.escape(best[1]), "", raw, flags=re.I)
+    loc = re.sub(_accent_insensitive(best[1]), "", raw, flags=re.I)
     loc = unicodedata.normalize("NFKC", loc)
-    for w in ["sushi", "pizza", "pizzeria", "poke", "restaurant", "restaurante", "delivery"]:
+    for w in ["comida thai", "comida india", "comida peruana", "comida", "sushi", "pizza", "pizzeria", "poke",
+              "restaurant", "restaurante", "delivery"]:
         loc = re.sub(rf"(?i)\b{w}\b", "", loc)
-    loc = re.sub(r"^[\s\-–·|:,]+|[\s\-–·|:,]+$", "", re.sub(r"\s+", " ", loc)).strip()
+    loc = re.sub(r"\s+", " ", loc)
+    loc = re.sub(r"\s*-\s*-+\s*", " - ", loc)
+    loc = re.sub(r"^[\s\-–·|:,!]+|[\s\-–·|:,!]+$", "", loc).strip()
+    loc = re.sub(r"^[\s\-–]+|[\s\-–]+$", "", loc.replace(" - ", " ").strip()).strip()
     return best[0], (loc or "Principal")
 
 

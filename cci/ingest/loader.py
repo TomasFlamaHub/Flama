@@ -204,25 +204,32 @@ def load_adjustments(df: pd.DataFrame, platform_id: str, run_id: str, source: st
 
 def load_store_day(df: pd.DataFrame, platform_id: str, run_id: str, source: str, is_demo: bool = False) -> LoadResult:
     res = LoadResult("store_day", rows_read=len(df))
+    provided = set(df.columns)
     df = _require(df, ["store", "date"], res, platform_id)
     if df.empty:
         return res
     df = _assign_branch(df, platform_id, res).copy()
     df["business_date"] = pd.to_datetime(df["date"]).dt.date
-    for c in ["scheduled_minutes", "open_minutes", "sessions", "offline_minutes"]:
+    for c in ["scheduled_minutes", "open_minutes", "sessions", "offline_minutes", "orders_reported",
+              "gross_reported", "cancelled_reported", "cancel_loss_reported"]:
         df[c] = pd.to_numeric(df[c], errors="coerce").astype(float) if c in df.columns else float("nan")
     fill = df["open_minutes"].isna() & df["offline_minutes"].notna() & df["scheduled_minutes"].notna()
     if fill.any():
         df.loc[fill, "open_minutes"] = df.loc[fill, "scheduled_minutes"] - df.loc[fill, "offline_minutes"]
     # Varias filas por día (p.ej. reporte horario) -> se suman
     agg = df.groupby(["branch_id", "business_date"], as_index=False)[
-        ["scheduled_minutes", "open_minutes", "offline_minutes", "sessions"]].sum(min_count=1)
+        ["scheduled_minutes", "open_minutes", "offline_minutes", "sessions", "orders_reported", "gross_reported",
+         "cancelled_reported", "cancel_loss_reported"]].sum(min_count=1)
     over = agg["open_minutes"] > agg["scheduled_minutes"] + 1
     if over.any():
         res.issue("warning", "open_time_mayor_a_horario",
                   f"{int(over.sum())} días con Open Time mayor al horario programado", platform_id)
     out = agg.assign(platform_id=platform_id, is_demo=is_demo, source=source, run_id=run_id)
-    cols = [c.name for c in db.store_day.columns]
+    metric_cols = ["scheduled_minutes", "open_minutes", "offline_minutes", "sessions", "orders_reported",
+                   "gross_reported", "cancelled_reported", "cancel_loss_reported"]
+    keep = [c for c in metric_cols if c in provided or (c == "open_minutes" and "offline_minutes" in provided)]
+    # solo se escriben las métricas que trae esta fuente (no borrar lo cargado por otra)
+    cols = ["platform_id", "branch_id", "business_date", *keep, "is_demo", "source", "run_id"]
     res.inserted, res.updated = db.upsert(db.store_day, _records(out[cols]))
     return res
 
@@ -251,6 +258,15 @@ def load_funnel(df: pd.DataFrame, platform_id: str, run_id: str, source: str, is
                     "store_views": f("store_views"), "menu_views": f("menu_views"), "add_to_cart": f("add_to_cart"),
                     "orders": f("orders"), "conversion_reported": conv / 100 if conv and conv > 1 else conv,
                     "is_demo": is_demo, "source": source, "run_id": run_id})
+    # dos filas que caen en la misma tienda y período (p.ej. dos locales unidos en una tienda) se suman
+    if out:
+        o = pd.DataFrame(out)
+        keys = ["platform_id", "branch_id", "start_date", "end_date"]
+        num = ["store_views", "menu_views", "add_to_cart", "orders"]
+        agg = o.groupby(keys, as_index=False).agg({**{c: lambda x: x.sum(min_count=1) for c in num},
+                                                    "conversion_reported": "mean", "is_demo": "max",
+                                                    "source": "first", "run_id": "first"})
+        out = _records(agg)
     res.inserted, res.updated = db.upsert(db.funnel_period, out)
     return res
 

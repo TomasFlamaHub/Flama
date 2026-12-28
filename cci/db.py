@@ -116,9 +116,24 @@ store_day = Table(  # métricas operativas diarias por sucursal x plataforma
     Column("open_minutes", Float),        # Open Time real
     Column("offline_minutes", Float),     # minutos sin disponibilidad informados por la plataforma
     Column("sessions", Float),            # visitas/sesiones según definición de la plataforma
+    # Totales diarios informados por plataformas que no entregan detalle por pedido (PedidosYa):
+    Column("orders_reported", Float),
+    Column("gross_reported", Float),
+    Column("cancelled_reported", Float),
+    Column("cancel_loss_reported", Float),
     Column("is_demo", Boolean, default=False),
     Column("source", String(300)),
     Column("run_id", String(40)),
+)
+
+store_day_metrics = Table(  # otras métricas diarias por tienda (formato largo: una fila por métrica)
+    "store_day_metrics", metadata,
+    Column("platform_id", String(16), primary_key=True),
+    Column("branch_id", String(16), primary_key=True),
+    Column("business_date", Date, primary_key=True),
+    Column("metric", String(60), primary_key=True),
+    Column("value", Float),
+    Column("source", String(300)), Column("run_id", String(40)),
 )
 
 funnel_period = Table(  # embudo de conversión por período (las plataformas no lo dan diario)

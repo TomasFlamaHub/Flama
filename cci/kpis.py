@@ -47,7 +47,8 @@ def load_panel(start: date, end: date, branches: list[str] | None = None,
         FROM adjustments WHERE business_date BETWEEN :s AND :e
         GROUP BY business_date, branch_id, platform_id""", p)
     sd = db.read_df("""
-        SELECT business_date, branch_id, platform_id, sessions, open_minutes, scheduled_minutes
+        SELECT business_date, branch_id, platform_id, sessions, open_minutes, scheduled_minutes,
+               orders_reported, gross_reported, cancelled_reported, cancel_loss_reported
         FROM store_day WHERE business_date BETWEEN :s AND :e""", p)
     frames = []
     for f in (o, a, sd):
@@ -57,6 +58,15 @@ def load_panel(start: date, end: date, branches: list[str] | None = None,
     for c in ["orders", "gross", "net", "cancelled_orders", "cancelled_amount", "adj_count", "adj_amount",
               "payout_estimated", "is_demo"]:
         panel[c] = panel[c].fillna(0.0) if c in panel else 0.0
+    # Plataformas sin detalle por pedido (PedidosYa): usar los totales diarios informados
+    if "orders_reported" in panel:
+        rep = {c: pd.to_numeric(panel[c], errors="coerce") for c in
+               ["orders_reported", "gross_reported", "cancelled_reported", "cancel_loss_reported"]}
+        use = (panel["orders"] == 0) & (panel["gross"] == 0) & rep["gross_reported"].notna()
+        for dst, src in (("orders", "orders_reported"), ("gross", "gross_reported"), ("net", "gross_reported"),
+                         ("cancelled_orders", "cancelled_reported"), ("cancelled_amount", "cancel_loss_reported")):
+            panel[dst] = np.where(use, rep[src].fillna(0), panel[dst].astype(float))
+        panel = panel.drop(columns=["orders_reported", "gross_reported", "cancelled_reported", "cancel_loss_reported"])
     has_s = panel["sessions"].notna() & (panel["sessions"] > 0)
     panel["orders_s"] = np.where(has_s, panel["orders"], 0.0)
     panel["sales_s"] = np.where(has_s, panel["gross"], 0.0)
@@ -371,6 +381,14 @@ def product_mix(start: date, end: date, branches=None, platforms=None, products=
         WHERE o.status = 'completed' AND o.business_date BETWEEN :s AND :e
         GROUP BY o.branch_id, o.platform_id, p.name, p.category""",
                     {"s": start.isoformat(), "e": end.isoformat()})
+    # artículos informados por día y tienda (PedidosYa: sin detalle por pedido)
+    pp = db.read_df("""SELECT branch_id, platform_id, product, NULL AS category, SUM(units) AS units,
+                              SUM(sales) AS revenue
+                       FROM product_period WHERE start_date = end_date AND start_date BETWEEN :s AND :e
+                       AND branch_id NOT LIKE 'ALL_%'
+                       GROUP BY branch_id, platform_id, product""", {"s": start.isoformat(), "e": end.isoformat()})
+    if not pp.empty:
+        df = pd.concat([df, pp], ignore_index=True)
     if branches:
         df = df[df["branch_id"].isin(branches)]
     if platforms:

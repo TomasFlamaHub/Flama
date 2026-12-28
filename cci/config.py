@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = Path(os.environ.get("CCI_CONFIG_DIR", ROOT / "config"))
 DATA_DIR = Path(os.environ.get("CCI_DATA_DIR", ROOT / "data"))
 
-PLATFORMS = ("justo", "rappi", "ubereats")
+PLATFORMS = ("justo", "rappi", "ubereats", "pedidosya")
 
 
 @lru_cache(maxsize=1)
@@ -68,7 +68,7 @@ def database_url() -> str:
     return f"sqlite:///{db_file}"
 
 
-AUTO_FILE = CONFIG_DIR / "branches_auto.yaml"
+AUTO_FILE = Path(os.environ.get("CCI_AUTO_FILE", CONFIG_DIR / "branches_auto.yaml"))
 
 
 def _auto() -> dict:

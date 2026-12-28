@@ -17,7 +17,7 @@ business:
 
 # Grupos de marcas (opcional): permiten ver varias marcas juntas en el panel.
 groups:
-  - {id: gdg, name: "Grupo Delivery Gourmet", brands: [rocoto, curry, carnitas, vamosgohan, honua]}
+  - {id: gdg, name: "Grupo Delivery Gourmet", brands: [rocoto, curry, carnitas, vamosgohan, honua, lapolleria, masala, deliverygourmet]}
 
 # Marcas. Cada marca se analiza por separado (filtro "Marca" del panel, informe y alertas propios).
 #   code:  prefijo corto para los IDs de tiendas creadas automáticamente
@@ -25,16 +25,20 @@ groups:
 #          (ej. "Rocoto - Ñuñoa" -> marca rocoto, tienda "Ñuñoa"). Tiendas reconocidas así se
 #          guardan en config/branches_auto.yaml.
 brands:
-  - {id: kobo,       name: "Kobo",           code: KOB, match: ["kobo"],                       platforms: [justo, rappi, ubereats]}
-  - {id: crust,      name: "The Crust",      code: CRU, match: ["the crust", "crust"],         platforms: [justo, rappi, ubereats]}
-  - {id: rocoto,     name: "Rocoto",         code: ROC, match: ["rocoto"],                     platforms: [justo, rappi, ubereats]}
-  - {id: curry,      name: "Curry",          code: CUR, match: ["curry"],                      platforms: [justo, rappi, ubereats]}
-  - {id: carnitas,   name: "Carnitas",       code: CAR, match: ["carnitas"],                   platforms: [justo, rappi, ubereats]}
-  - {id: vamosgohan, name: "Vamos Gohan",    code: VGO, match: ["vamos gohan", "vamosgohan"],  platforms: [justo, rappi, ubereats]}
-  - {id: honua,      name: "Honua Poke",     code: HON, match: ["honua"],                      platforms: [justo, rappi, ubereats]}
-  - {id: bariloche,  name: "Bariloche",      code: BAR, match: ["bariloche"],                  platforms: [justo, rappi, ubereats]}
-  - {id: ilforno,    name: "Il Forno",       code: ILF, match: ["il forno", "ilforno"],        platforms: [justo, rappi, ubereats]}
-  - {id: pinpilinpausha, name: "Pinpilinpausha", code: PIN, match: ["pinpilinpausha", "pinpilin"], platforms: [justo, rappi, ubereats]}
+  - {id: kobo,       name: "Kobo",           code: KOB, match: ["kobo"],                       platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: crust,      name: "The Crust",      code: CRU, match: ["the crust", "crust"],         platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: rocoto,     name: "Rocoto",         code: ROC, match: ["rocoto"],                     platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: curry,      name: "Curry",          code: CUR, match: ["curry"],                      platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: carnitas,   name: "Carnitas",       code: CAR, match: ["carnitas"],                   platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: vamosgohan, name: "Vamos Gohan",    code: VGO, match: ["vamos gohan", "vamosgohan"],  platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: honua,      name: "Honua Poke",     code: HON, match: ["honua"],                      platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: bariloche,  name: "Bariloche",      code: BAR, match: ["bariloche"],                  platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: ilforno,    name: "Il Forno",       code: ILF, match: ["il forno", "ilforno"],        platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: pinpilinpausha, name: "Pinpilinpausha", code: PIN, match: ["pinpilinpausha", "pinpilin"], platforms: [justo, rappi, ubereats, pedidosya]}
+  # Encontradas en PedidosYa dentro del Grupo Delivery Gourmet (CONFIRMAR):
+  - {id: lapolleria, name: "La Pollería",    code: POL, match: ["la polleria", "polleria"],    platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: masala,     name: "Masala",         code: MAS, match: ["masala"],                     platforms: [justo, rappi, ubereats, pedidosya]}
+  - {id: deliverygourmet, name: "Delivery Gourmet", code: DGO, match: ["delivery gourmet"],    platforms: [justo, rappi, ubereats, pedidosya]}
 
 # Sucursales (tiendas). El id es interno y no debe cambiar nunca.
 # COMPLETAR los nombres reales y, en aliases, cómo aparece cada tienda en los reportes.
@@ -60,6 +64,10 @@ platforms:
     name: "Rappi"
     commission_rate: null             # COMPLETAR
     sessions_definition: "Rappi no exporta visitas. Solo muestra en pantalla la tasa de conversión: '% de todos los usuarios que te han visitado y finalizaron una orden'."
+  pedidosya:
+    name: "PedidosYa"
+    commission_rate: null
+    sessions_definition: "PedidosYa entrega por día y tienda: Impresiones -> Vieron tu menú -> Agregaron al carrito -> Realizaron un pedido. Sesiones = vieron tu menú."
   ubereats:
     name: "Uber Eats"
     commission_rate: null             # COMPLETAR

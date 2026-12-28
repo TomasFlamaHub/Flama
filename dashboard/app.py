@@ -27,7 +27,7 @@ st.set_page_config(page_title="Centro de Control", page_icon="📊", layout="wid
                    initial_sidebar_state="expanded")
 
 # ------------------------------------------------------------------ estilo y colores
-PLAT_COLOR = {"justo": "#2a78d6", "rappi": "#eb6834", "ubereats": "#1baf7a"}   # slots categóricos 1-3
+PLAT_COLOR = {"justo": "#2a78d6", "rappi": "#eb6834", "ubereats": "#1baf7a", "pedidosya": "#e87ba4"}  # slots 1,2,3,5
 BRANCH_COLOR = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]
 CUR, BASE, PROJ = "#2a78d6", "#898781", "#2a78d6"
 POS, NEG = "#2a78d6", "#e34948"   # par divergente azul / rojo

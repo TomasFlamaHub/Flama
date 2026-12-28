@@ -55,7 +55,7 @@ def generate(end: date, days: int = 75, seed: int = 7) -> dict[str, pd.DataFrame
             bs = BRANCH_SCALE.get(b, 1.0)
             brand = config.brand_of(b)
             names, weights, price = menus[brand]
-            for p in config.brands()[brand]["platforms"]:
+            for p in [x for x in config.brands()[brand]["platforms"] if x in PLATFORM]:
                 base_n, conv, comm = PLATFORM[p]
                 if brand == "crust":
                     base_n = base_n * 1.4
