@@ -1393,7 +1393,7 @@ def page_ads():
                    "revisar segmentación, tienda y horario, o pausarlas.")
 
 
-def _daily_sessions(a: date, b: date, plats: list) -> pd.DataFrame:
+def _daily_sessions(a: date, b: date, plats: list, branches: list | None = None) -> pd.DataFrame:
     """Sesiones y pedidos del embudo POR DÍA (filas del embudo con desde = hasta).
 
     Uber: sesiones = vistas del menú (definición de Uber para su conversión).
@@ -1406,9 +1406,10 @@ def _daily_sessions(a: date, b: date, plats: list) -> pd.DataFrame:
     f = f[f["platform_id"].isin(plats)].copy()
     f["business_date"] = pd.to_datetime(f["start_date"]).dt.date
     f["brand"] = f["branch_id"].map(lambda x: x[4:] if str(x).startswith("ALL_") else config.brand_of(x))
-    store_rows = f[f["branch_id"].isin(SB)]
+    store_rows = f[f["branch_id"].isin(branches or SB)]
     # sin tienda elegida: se usan también las filas "todas las tiendas de la marca" donde no hay detalle por tienda
-    brand_rows = f[f["branch_id"].isin([f"ALL_{x}" for x in SEL_BRANDS])] if not sel_b else f.iloc[0:0]
+    brand_rows = f[f["branch_id"].isin([f"ALL_{x}" for x in SEL_BRANDS])] if not (sel_b or branches) \
+        else f.iloc[0:0]
     have = set(zip(store_rows["business_date"], store_rows["platform_id"], store_rows["brand"]))
     brand_rows = brand_rows[[k not in have for k in zip(brand_rows["business_date"], brand_rows["platform_id"],
                                                         brand_rows["brand"])]]
@@ -1536,20 +1537,26 @@ def page_mes_vs_anterior():
         while m <= 0:
             y, m = y - 1, m + 12
         meses.append(date(y, m, 1))
-    mes = st.selectbox("Mes", meses, format_func=lambda d: f"{MESES[d.month - 1].capitalize()} {d.year}", key="mvm_mes")
+    c1_, c2_ = st.columns(2)
+    mes = c1_.selectbox("Mes", meses, format_func=lambda d: f"{MESES[d.month - 1].capitalize()} {d.year}",
+                        key="mvm_mes")
+    tienda = c2_.selectbox("Tienda", ["__todas__"] + list(SB),
+                           format_func=lambda x: "Todas las tiendas" if x == "__todas__" else BN.get(x, x),
+                           key="mvm_tienda")
+    tiendas = list(SB) if tienda == "__todas__" else [tienda]
     prev = (mes - timedelta(days=1)).replace(day=1)
     fin_mes = mes.replace(day=calendar.monthrange(mes.year, mes.month)[1])
     fin_prev = prev.replace(day=calendar.monthrange(prev.year, prev.month)[1])
     ult = min(fin_mes, D)
     pan = panel_for(fin_mes if fin_mes <= D else D, tuple(SB), tuple(sel_p)) if mes < D.replace(day=1) else panel
-    pan = pan[(pan["business_date"] >= prev) & (pan["business_date"] <= fin_mes)]
-    _todas = _daily_sessions(prev, fin_mes, list(PN))
+    pan = pan[(pan["business_date"] >= prev) & (pan["business_date"] <= fin_mes) & pan["branch_id"].isin(tiendas)]
+    _todas = _daily_sessions(prev, fin_mes, list(PN), tiendas)
     con_ses = sorted(set(_todas["platform_id"])) if not _todas.empty else []
     opciones = [p for p in (sel_p or list(PN)) if p in con_ses] or [p for p in (sel_p or list(PN))]
     plats = st.multiselect("Plataformas", opciones, default=opciones, format_func=PN.get, key="mvm_plats",
                            help="Por defecto solo las plataformas con sesiones diarias cargadas, para que órdenes, "
                                 "sesiones y conversión hablen del mismo universo.") or opciones
-    ses = _daily_sessions(prev, fin_mes, plats)
+    ses = _daily_sessions(prev, fin_mes, plats, tiendas)
     ordenes = pan[pan["platform_id"].isin(plats)].groupby("business_date")["orders"].sum()
     sd = ses.groupby("business_date")[["sessions", "orders_f"]].sum() if len(ses) else pd.DataFrame(
         columns=["sessions", "orders_f"])
@@ -1584,7 +1591,8 @@ def page_mes_vs_anterior():
     metric(k[0], "Órdenes", num(o1), pctf(kpis.pct(o1, o0)) if o0 else None)
     metric(k[1], "Sesiones", num(s1) if s1 else "–", pctf(kpis.pct(s1, s0)) if s1 and s0 else None)
     metric(k[2], "Conversión (CVR)", pctf(c1, False, 1) if c1 else "–", ppf(c1 - c0) if c1 and c0 else None)
-    st.caption(f"Del 1 al {ult.day} de {MESES[mes.month - 1]} vs los mismos días de {MESES[prev.month - 1]}.")
+    st.caption(f"{'Todas las tiendas' if tienda == '__todas__' else BN.get(tienda, tienda)} · del 1 al {ult.day} de "
+               f"{MESES[mes.month - 1]} vs los mismos días de {MESES[prev.month - 1]}.")
 
     C_SES, C_SES0 = "#2a78d6", "#b7cff0"
     C_ORD, C_ORD0 = "#eb6834", "#f6c3ad"
