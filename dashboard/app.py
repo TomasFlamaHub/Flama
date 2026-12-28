@@ -994,7 +994,7 @@ def page_cargar():
     st.markdown("Subí los reportes descargados de **Rappi Partners**, **Uber Eats Manager** o **Justo** (CSV / Excel), "
                 "o las plantillas canónicas. El sistema detecta el formato por el nombre del archivo, evita "
                 "duplicados y recalcula alertas.")
-    ups = st.file_uploader("Archivos", type=["csv", "xlsx", "xls"], accept_multiple_files=True)
+    ups = st.file_uploader("Archivos (o un .zip con todos)", type=["csv", "xlsx", "xls", "zip"], accept_multiple_files=True)
     if ups and st.button("Procesar archivos", type="primary"):
         from cci import alerts as al_mod, quality
         from cci.ingest import files
