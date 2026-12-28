@@ -99,9 +99,54 @@ def load_daily(path: Path, run_id: str) -> list[loader.LoadResult]:
                 if pd.notna(v):
                     rows.append({"platform_id": P, "branch_id": b, "business_date": d, "metric": metric,
                                  "value": float(v), "source": path.name, "run_id": run_id})
+    rows += _reason_rows(df, br, path.name, run_id)
+    # una misma métrica puede repetirse (dos locales unidos en una tienda): sumar
+    if rows:
+        rows = (pd.DataFrame(rows).groupby(["platform_id", "branch_id", "business_date", "metric"], as_index=False)
+                .agg(value=("value", "sum"), source=("source", "first"), run_id=("run_id", "first"))
+                .to_dict("records"))
     res.inserted, res.updated = db.upsert(db.store_day_metrics, rows)
     results.append(res)
     return results
+
+
+def _split(v) -> list[str]:
+    return [x.strip() for x in str(v).split(";") if x.strip()] if pd.notna(v) and str(v).strip() else []
+
+
+def _reason_rows(df: pd.DataFrame, br: BranchResolver, source: str, run_id: str) -> list[dict]:
+    """Motivos (en formato largo): minutos sin disponibilidad por motivo, cancelaciones evitables por motivo y
+    quejas por motivo. El motivo de indisponibilidad viene con su duración en SEGUNDOS en la columna siguiente."""
+    cols = list(df.columns)
+    i_mot = cols.index("Motivo de tiempo no disponible") if "Motivo de tiempo no disponible" in cols else None
+    out = []
+    for _, r in df.iterrows():
+        b = br.resolve(P, str(r["ID del local"]).strip(), r["Nombre del local"])
+        if not b:
+            continue
+        d = pd.to_datetime(r["Fecha"]).date()
+
+        def add(metric, value):
+            out.append({"platform_id": P, "branch_id": b, "business_date": d, "metric": metric[:60],
+                        "value": float(value), "source": source, "run_id": run_id})
+
+        if i_mot is not None:
+            mot = _split(r.iloc[i_mot])
+            secs = [pd.to_numeric(x, errors="coerce") for x in _split(r.iloc[i_mot + 1])] if i_mot + 1 < len(cols) else []
+            total = pd.to_numeric(r.get("Tiempo no disponible (minutos)"), errors="coerce")
+            if mot:
+                if len(secs) == len(mot) and all(pd.notna(x) for x in secs):
+                    for m_, s_ in zip(mot, secs):
+                        add(f"offline_min:{m_}", s_ / 60)
+                elif pd.notna(total):           # sin detalle por motivo: el total al primero
+                    add(f"offline_min:{mot[0]}", total)
+        for m_ in _split(r.get("Motivo de cancelación evitable")):
+            n = pd.to_numeric(r.get("Recuento de cancelaciones evitables"), errors="coerce")
+            add(f"cancel_evitable:{m_}", n / max(len(_split(r.get('Motivo de cancelación evitable'))), 1)
+                if pd.notna(n) else 1)
+        for m_ in _split(r.get("Motivo de la queja del cliente")):
+            add(f"queja:{m_}", 1)
+    return out
 
 
 def is_menu(path: Path) -> bool:

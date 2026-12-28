@@ -1198,6 +1198,13 @@ def store_drilldown(kind: str):
         lines.append(f"- **{r['Plataforma']}**: {money(r['Δ venta'])} ({pctf(r['Δ %'] / 100)}), explica el "
                      f"{share:.0f}% del cambio; principalmente por {why} (pedidos {pctf(r['Órdenes Δ %'] / 100)}, "
                      f"ticket {pctf(r['Ticket Δ %'] / 100)}).")
+    for p in [x for x in PN if x in set(panel["platform_id"])]:
+        e = _ops_effect(panel[(panel["branch_id"] == b) & (panel["platform_id"] == p)], cur_r, base_r)
+        if e and e["av1"] is not None and e["av0"] is not None and (abs(e["av1"] - e["av0"]) >= 0.02 or e["cerr1"] >= 3):
+            lines.append(f"- Operación {PN[p]}: abierta {pctf(e['av1'], False, 1)} de su horario (antes "
+                         f"{pctf(e['av0'], False, 1)}), {num(e['cerr1'], 1)} h cerrada; el cambio de disponibilidad "
+                         f"explica {money(e['eff_d'])} del cambio de venta. "
+                         f"Venta no realizada por cierres ≈ {money(e['perdida1'])} (estimado).")
     f = _q("SELECT * FROM funnel_period WHERE branch_id=:br ORDER BY end_date DESC", br=b)
     if not f.empty:
         r = f.iloc[0]
@@ -1586,6 +1593,190 @@ def page_ultimos_dias():
                "de cada tienda con rango de un día (ver instrucciones).")
 
 
+OFF_REASON = {"OTHER": "Otro", "TOO_BUSY_KITCHEN": "Cocina saturada", "CLOSED": "Cerrado", "TECHNICAL_PROBLEM":
+              "Problema técnico", "BAD_WEATHER": "Mal clima", "ORDER_FAILURE": "Falla de pedidos",
+              "FOOD_QUALITY": "Calidad de la comida", "MISSING_ITEM": "Faltó un producto", "WRONG_ITEM":
+              "Producto equivocado", "WRONG_ORDER": "Pedido equivocado", "LATE_DELIVERY": "Entrega tardía"}
+
+
+def _ops_effect(sub: pd.DataFrame, cur_r, base_r) -> dict | None:
+    """Reparte el cambio de venta entre horas abiertas y venta por hora abierta (venta = horas × venta/hora).
+    Solo con horario programado informado por la plataforma."""
+    c, b = kpis.filt(sub, *cur_r), kpis.filt(sub, *base_r)
+    c, b = c[c["open_minutes"].notna()], b[b["open_minutes"].notna()]
+    h1, h0 = c["open_minutes"].sum() / 60, b["open_minutes"].sum() / 60
+    if h1 <= 0 or h0 <= 0:
+        return None
+    s1, s0 = c["sales"].sum(), b["sales"].sum()
+    v1, v0 = s1 / h1, s0 / h0
+    sch1, sch0 = c["scheduled_minutes"].sum() / 60, b["scheduled_minutes"].sum() / 60
+    av1, av0 = (h1 / sch1 if sch1 else None), (h0 / sch0 if sch0 else None)
+    # efecto de la disponibilidad: cambio en % del horario abierto, valorizado con el horario actual y la venta
+    # por hora abierta del período anterior (no depende de cuántos días tiene cada período)
+    eff_d = (av1 - av0) * sch1 * v0 if av1 is not None and av0 is not None else None
+    return {"h1": h1, "h0": h0, "v1": v1, "v0": v0, "eff_d": eff_d, "av1": av1, "av0": av0,
+            "cerr1": max(sch1 - h1, 0), "perdida1": max(sch1 - h1, 0) * v1}
+
+
+def page_operacion():
+    header("Operación")
+    opt = st.radio("Período", list(PERIOD_OPTS_LONG), horizontal=True, index=1, key="op_periodo")
+    a, b = PERIOD_OPTS_LONG[opt]()
+    n = (b - a).days + 1
+    pa, pb = a - timedelta(days=n), a - timedelta(days=1)
+    pan = panel[panel["branch_id"].isin(SB)]
+    con_horario = sorted(set(pan.loc[pan["scheduled_minutes"].fillna(0) > 0, "platform_id"]))
+    if not con_horario:
+        st.info("Sin datos de horario y disponibilidad para esta selección. Vienen del reporte diario de PedidosYa, del "
+                "reporte 'Tiempo de inactividad' de Uber y del 'Nivel de servicio' de Rappi.")
+        return
+    cur, base = kpis.filt(pan, a, b), kpis.filt(pan, pa, pb)
+
+    def resumen(df):
+        h = df[df["open_minutes"].notna()]
+        sch, opn = h["scheduled_minutes"].sum() / 60, h["open_minutes"].sum() / 60
+        return {"sch": sch, "open": opn, "cerr": max(sch - opn, 0), "disp": opn / sch if sch else None,
+                "orders": df["orders"].sum(), "canc": df["cancelled_orders"].sum(), "sales": df["sales"].sum(),
+                "sales_h": h["sales"].sum()}
+
+    rc, rb = resumen(cur), resumen(base)
+    vh = rc["sales_h"] / rc["open"] if rc["open"] else None
+    perdida = rc["cerr"] * vh if vh else None
+    k = st.columns(5)
+    metric(k[0], "Disponibilidad", pctf(rc["disp"], False, 1) if rc["disp"] else "–",
+           ppf(rc["disp"] - rb["disp"]) if rc["disp"] and rb["disp"] else None,
+           help="Horas abiertas / horas programadas, según cada plataforma.")
+    metric(k[1], "Horas cerradas", num(rc["cerr"]), pctf(kpis.pct(rc["cerr"], rb["cerr"])) if rb["cerr"] else None,
+           inverse=True, help="Horas dentro del horario programado en que la tienda no recibía pedidos.")
+    metric(k[2], "Venta que se dejó de hacer (est.)", money(perdida) if perdida else "–",
+           help="ESTIMADO: horas cerradas × venta por hora abierta de la misma tienda y plataforma en el período.")
+    canc_rate = rc["canc"] / (rc["orders"] + rc["canc"]) if (rc["orders"] + rc["canc"]) else None
+    canc_rate0 = rb["canc"] / (rb["orders"] + rb["canc"]) if (rb["orders"] + rb["canc"]) else None
+    metric(k[3], "Cancelados / rechazados", num(rc["canc"]),
+           ppf(canc_rate - canc_rate0) if canc_rate is not None and canc_rate0 is not None else None, inverse=True,
+           help="Pedidos no completados (cancelados, rechazados o fallidos) según cada plataforma.")
+    metric(k[4], "% cancelados", pctf(canc_rate, False, 1) if canc_rate is not None else "–")
+    st.caption(f"{a:%d/%m} – {b:%d/%m/%Y} vs {pa:%d/%m} – {pb:%d/%m}. Plataformas con horario informado: "
+               f"{', '.join(PN[p] for p in con_horario)}. Justo no informa disponibilidad.")
+
+    # ---- tabla por marca / tienda / plataforma
+    rows = []
+    for (br_, p), sub in pan.groupby(["branch_id", "platform_id"]):
+        e = _ops_effect(sub, (a, b), (pa, pb))
+        c, bb = kpis.filt(sub, a, b), kpis.filt(sub, pa, pb)
+        if c["orders"].sum() == 0 and bb["orders"].sum() == 0 and e is None:
+            continue
+        canc, ords = c["cancelled_orders"].sum(), c["orders"].sum()
+        rows.append({"Marca": BRANDS.get(config.brand_of(br_), {}).get("name", ""), "Tienda": BN_ALL.get(br_, br_),
+                     "Plataforma": PN[p],
+                     "Horas programadas": round(e["h1"] + e["cerr1"]) if e else None,
+                     "Horas cerradas": round(e["cerr1"], 1) if e else None,
+                     "Disponibilidad %": e["av1"] * 100 if e and e["av1"] else None,
+                     "Δ disp. pp": (e["av1"] - e["av0"]) * 100 if e and e["av1"] and e["av0"] else None,
+                     "Venta": round(c["sales"].sum()), "Δ venta": round(c["sales"].sum() - bb["sales"].sum()),
+                     "Por cambio de disponibilidad": round(e["eff_d"]) if e and e["eff_d"] is not None else None,
+                     "Venta perdida est.": round(e["perdida1"]) if e else None,
+                     "Pedidos": int(ords), "Cancel./rechaz.": int(canc),
+                     "% cancel.": canc / (ords + canc) * 100 if (ords + canc) else None})
+    t = pd.DataFrame(rows)
+    loc = st.column_config.NumberColumn(format="localized")
+    pc = st.column_config.NumberColumn(format="%.1f%%")
+    pp = st.column_config.NumberColumn(format="%+.1f")
+    cfg = {"Venta": loc, "Δ venta": loc, "Por cambio de disponibilidad": loc, "Venta perdida est.": loc,
+           "Disponibilidad %": pc, "% cancel.": pc, "Δ disp. pp": pp}
+    if len(SEL_BRANDS) > 1 and not t.empty:
+        st.markdown("##### Por marca")
+        g = t.groupby("Marca", as_index=False)[["Horas programadas", "Horas cerradas", "Venta", "Δ venta",
+                                                "Por cambio de disponibilidad", "Venta perdida est.", "Pedidos",
+                                                "Cancel./rechaz."]].sum(min_count=1)
+        g["Disponibilidad %"] = (1 - g["Horas cerradas"] / g["Horas programadas"]) * 100
+        st.dataframe(g.sort_values("Venta perdida est.", ascending=False), hide_index=True, use_container_width=True,
+                     column_config=cfg)
+    st.markdown("##### Por tienda y plataforma")
+    st.dataframe(t.sort_values(["Horas cerradas"], ascending=False, na_position="last"), hide_index=True,
+                 use_container_width=True, column_config=cfg)
+    st.caption("'Por cambio de disponibilidad' = parte del Δ venta que se explica porque la tienda estuvo abierta "
+               "un % mayor o menor de su horario que en el período anterior (el resto del Δ venta es demanda, ticket, "
+               "días del período). 'Venta perdida est.' = horas cerradas × venta por hora abierta. Ambas son "
+               "ESTIMACIONES; algunos cierres, como feriados, son planificados.")
+
+    # ---- explicación en palabras (las 5 tiendas con más venta perdida)
+    if not t.empty and t["Venta perdida est."].notna().any():
+        top = t.dropna(subset=["Venta perdida est."]).sort_values("Venta perdida est.", ascending=False).head(5)
+        lines = []
+        for r in top.to_dict("records"):
+            if not r["Horas cerradas"]:
+                continue
+            txt = (f"- **{r['Tienda']} · {r['Plataforma']}**: cerrada {num(r['Horas cerradas'], 1)} h "
+                   f"({pctf(1 - (r['Disponibilidad %'] or 0) / 100, False, 1)} de su horario) ≈ "
+                   f"{money(r['Venta perdida est.'])} de venta no realizada (est.)")
+            ed = r["Por cambio de disponibilidad"]
+            if ed is not None and not pd.isna(ed) and r["Δ venta"]:
+                txt += (f"; de su variación de venta vs el período anterior ({money(r['Δ venta'])}), "
+                        f"{money(ed)} se explica por el cambio de disponibilidad "
+                        f"({'+' if (r['Δ disp. pp'] or 0) >= 0 else ''}{num(r['Δ disp. pp'], 1)} pp)")
+            lines.append(txt + ".")
+        if lines:
+            st.markdown("##### Dónde más pesó la operación\n" + "\n".join(lines))
+
+    # ---- mapa de calor por día
+    st.markdown("##### Disponibilidad por día")
+    pl = st.selectbox("Plataforma", con_horario, format_func=PN.get, key=f"op_plat_{'_'.join(sorted(SEL_BRANDS))}",
+                      index=con_horario.index("pedidosya") if "pedidosya" in con_horario else 0)
+    h = cur[(cur["platform_id"] == pl) & cur["scheduled_minutes"].fillna(0).gt(0)].copy()
+    if h.empty:
+        st.info("Sin horario informado para esta plataforma en el período.")
+    else:
+        h["disp"] = (h["open_minutes"] / h["scheduled_minutes"] * 100).clip(0, 100)
+        mat = h.pivot_table(index="branch_id", columns="business_date", values="disp", aggfunc="mean")
+        mat = mat.loc[mat.mean(axis=1).sort_values(ascending=False).index]   # el eje Y dibuja de abajo hacia arriba
+        fig = go.Figure(go.Heatmap(
+            z=mat.values, x=[f"{d:%d/%m}" for d in mat.columns], y=[BN_ALL.get(x, x) for x in mat.index],
+            zmin=0, zmax=100, colorscale=[[0, "#d03b3b"], [0.8, "#f6c3ad"], [0.95, "#f3f2ee"], [1, "#1baf7a"]],
+            colorbar=dict(title="% abierta", ticksuffix="%"),
+            hovertemplate="%{y} · %{x}: %{z:.0f}% del horario abierta<extra></extra>"))
+        fig.update_layout(height=max(260, 26 * len(mat) + 120), margin=dict(l=8, r=8, t=10, b=8),
+                          font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
+        st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+        st.caption("Verde = abierta todo su horario; rojo = cerrada. Las tiendas con peor disponibilidad van arriba.")
+
+    # ---- motivos (PedidosYa)
+    mt = sql("SELECT branch_id, metric, SUM(value) v FROM store_day_metrics WHERE platform_id='pedidosya' "
+             "AND business_date BETWEEN :a AND :b AND metric LIKE '%:%' GROUP BY branch_id, metric",
+             a=a.isoformat(), b=b.isoformat())
+    mt = mt[mt["branch_id"].isin(SB)] if not mt.empty else mt
+    if not mt.empty and (not sel_p or "pedidosya" in sel_p):
+        mt["tipo"] = mt["metric"].str.split(":").str[0]
+        mt["motivo"] = mt["metric"].str.split(":").str[1].map(lambda x: OFF_REASON.get(x, x))
+        off = mt[mt["tipo"] == "offline_min"]
+        if not off.empty:
+            st.markdown("##### PedidosYa · por qué estuvo cerrada")
+            off = off.assign(horas=off["v"] / 60, Tienda=off["branch_id"].map(BN_ALL))
+            orden = off.groupby("Tienda")["horas"].sum().sort_values().index.tolist()
+            fig = go.Figure()
+            pal = ["#2a78d6", "#eb6834", "#d03b3b", "#898781", "#1baf7a", "#e87ba4"]
+            for i, (m_, g_) in enumerate(off.groupby("motivo")):
+                fig.add_bar(y=g_["Tienda"], x=g_["horas"], name=m_, orientation="h",
+                            marker=dict(color=pal[i % len(pal)]),
+                            hovertemplate="%{y} · " + m_ + ": %{x:.1f} h<extra></extra>")
+            fig.update_layout(barmode="stack", height=max(260, 24 * len(orden) + 120),
+                              yaxis=dict(categoryorder="array", categoryarray=orden),
+                              xaxis=dict(title="Horas sin disponibilidad", gridcolor="rgba(128,128,128,.18)"),
+                              legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+                              margin=dict(l=8, r=8, t=30, b=8),
+                              font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
+            st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+            st.caption("Motivo que informa PedidosYa para cada cierre. 'Otro' suele ser un cierre manual desde la "
+                       "tablet sin motivo.")
+        oth = mt[mt["tipo"].isin(["cancel_evitable", "queja"])]
+        if not oth.empty:
+            tb = oth.assign(Tipo=oth["tipo"].map({"cancel_evitable": "Cancelación evitable", "queja": "Queja"}),
+                            Tienda=oth["branch_id"].map(BN_ALL)).pivot_table(
+                index=["Tipo", "motivo"], columns="Tienda", values="v", aggfunc="sum", fill_value=0)
+            with st.expander("PedidosYa · cancelaciones evitables y quejas por motivo"):
+                st.dataframe(tb, use_container_width=True)
+
+
 def page_mes_vs_anterior():
     header("Mes vs mes anterior")
     import calendar
@@ -1715,6 +1906,7 @@ pages = [
     st.Page(page_ultimos_dias, title="Últimos días", icon="📊", url_path="ultimos-dias"),
     st.Page(page_mes_vs_anterior, title="Mes vs mes anterior", icon="📈", url_path="mes-vs-anterior"),
     st.Page(lambda: (page_sucursales(), store_platform_section(), _sucursales_extra()), title="Sucursales", icon="🏪", url_path="sucursales"),
+    st.Page(page_operacion, title="Operación", icon="⏱️", url_path="operacion"),
     st.Page(page_plataformas, title="Plataformas", icon="📱", url_path="plataformas"),
     st.Page(lambda: (page_mix(), uber_product_section()), title="Mix de productos", icon="🍔", url_path="mix"),
     st.Page(lambda: (page_semanal(), hourly_section()), title="Análisis semanal", icon="📅", url_path="semanal"),
