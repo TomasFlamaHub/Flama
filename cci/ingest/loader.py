@@ -76,11 +76,24 @@ def _assign_branch(df: pd.DataFrame, platform_id: str, res: LoadResult) -> pd.Da
     df["branch_id"] = [resolver.resolve(platform_id, v, n) for v, n in zip(df["store"], names)]
     unknown = df["branch_id"].isna()
     if unknown.any():
-        stores = sorted({str(s) for s in df.loc[unknown, "store"]})[:10]
-        res.rejected += int(unknown.sum())
-        res.issue("error", "sucursal_desconocida",
-                  f"{int(unknown.sum())} filas con tienda no mapeada {stores}. "
-                  "Agregar a store_mapping en settings.yaml.", platform_id)
+        from .normalize import match_brand
+        # tiendas con nombre que no corresponde a ninguna marca propia: otras marcas de la misma cuenta
+        # (la cuenta de Uber administra cientos de tiendas ajenas). Se ignoran sin marcar error.
+        nm = df.loc[unknown, "store_name"] if "store_name" in df.columns else pd.Series(index=df.index[unknown],
+                                                                                      dtype=object)
+        foreign = unknown & False
+        foreign.loc[nm.index] = [bool(isinstance(n, str) and n.strip() and match_brand(n) is None) for n in nm]
+        real_unknown = unknown & ~foreign
+        if foreign.any():
+            res.issue("info", "otras_marcas_ignoradas",
+                      f"{int(foreign.sum())} filas de {df.loc[foreign, 'store_name'].nunique()} tiendas de otras marcas "
+                      "(no configuradas) fueron ignoradas.", platform_id)
+        if real_unknown.any():
+            stores = sorted({str(s) for s in df.loc[real_unknown, "store"]})[:10]
+            res.rejected += int(real_unknown.sum())
+            res.issue("error", "sucursal_desconocida",
+                      f"{int(real_unknown.sum())} filas con tienda no mapeada {stores}. "
+                      "Agregar a store_mapping en settings.yaml.", platform_id)
     return df[~unknown]
 
 

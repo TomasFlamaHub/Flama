@@ -166,3 +166,13 @@ def test_funnel_store_text_for_whole_brand():
     assert _brand_all("TODAS Vamos Gohan", "ubereats") == "ALL_vamosgohan"
     assert _brand_all("Il Forno (todas)", "ubereats") == "ALL_ilforno"
     assert _brand_all("Kobo Sushi - La Reina", "ubereats") is None
+
+
+def test_foreign_brand_stores_are_ignored_quietly():
+    df = pd.DataFrame({"order_id": ["F1", "F2"], "store": ["uuid-ajena", "uuid-ajena-2"],
+                       "store_name": ["Pizzeria Ajena - Centro", "Otra Marca SpA"],
+                       "created_at": pd.to_datetime(["2026-11-10 13:00"] * 2), "gross_amount": [1.0, 2.0]})
+    r = loader.load_orders(df, "ubereats", "t9", "test")
+    assert r.rejected == 0 and r.status == "warning"
+    assert any(i["check_name"] == "otras_marcas_ignoradas" for i in r.issues)
+    assert not any(i["severity"] == "error" for i in r.issues)
