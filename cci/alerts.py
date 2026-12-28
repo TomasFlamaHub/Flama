@@ -129,12 +129,12 @@ class AlertEngine:
                 expl += (f" En {self.pn.get(p_main)} el factor dominante es {factor} "
                          f"({_fmt_pct(dec['pct'].get(factor))}).")
             if lvl == "VERDE":
-                self.add(lvl, "venta_sucursal_alza", b, None, f"{self.bn[b]}: venta {_fmt_pct(d)} sobre su promedio",
+                self.add(lvl, "venta_sucursal_alza", b, None, f"{self.bn.get(b, b)}: venta {_fmt_pct(d)} sobre su promedio",
                          f"Venta del {self.D}: {_fmt_money(c['sales'])} vs {_fmt_money(base['sales'])}.{expl}",
                          _fmt_pct(d), self.cmp_label,
                          "Identificar qué funcionó (promoción, visibilidad, clima, evento) y replicarlo en otras sucursales.")
             else:
-                self.add(lvl, "venta_sucursal_baja", b, None, f"{self.bn[b]}: venta {_fmt_pct(d)} bajo su promedio",
+                self.add(lvl, "venta_sucursal_baja", b, None, f"{self.bn.get(b, b)}: venta {_fmt_pct(d)} bajo su promedio",
                          f"Venta del {self.D}: {_fmt_money(c['sales'])} vs {_fmt_money(base['sales'])}.{expl}",
                          f"{_fmt_pct(d)} ({_fmt_money(c['sales'] - base['sales'])})", self.cmp_label,
                          "Revisar si el local estuvo pausado/cerrado, quiebres de stock y visibilidad en la plataforma "
@@ -143,7 +143,7 @@ class AlertEngine:
     def rule_branch_platform_ops(self):
         for (b, p), sub in self.panel.groupby(["branch_id", "platform_id"]):
             c, base = self._cur(sub), self._base(sub)
-            where = f"{self.bn[b]} · {self.pn.get(p)}"
+            where = f"{self.bn.get(b, b)} · {self.pn.get(p)}"
             # sesiones
             if c["sessions"] is not None and base["sessions"]:
                 d = kpis.pct(c["sessions"], base["sessions"])
@@ -229,7 +229,7 @@ class AlertEngine:
                     continue
                 if label == "sucursal_plataforma" and lvl != "ROJO":
                     continue  # evitar ruido: a nivel plataforma sólo los rojos
-                where = self.bn[b] + (f" · {self.pn.get(p)}" if p else "")
+                where = self.bn.get(b, b) + (f" · {self.pn.get(p)}" if p else "")
                 reasons = ""
                 if p:
                     r = db.read_df("""SELECT reason, COUNT(*) n, SUM(amount) m FROM adjustments
@@ -263,7 +263,7 @@ class AlertEngine:
                 # P(0 unidades | esperado) = e^-esperado: < 1% amarillo, < 0,1% rojo
                 if avg >= th["min_avg_units"] and today.get(prod, 0) == 0 and expected >= 4.6:
                     lvl = "ROJO" if expected >= 6.9 else "AMARILLO"
-                    self.add(lvl, "producto_sin_venta", b, None, f"{self.bn[b]}: '{prod}' no se vendió",
+                    self.add(lvl, "producto_sin_venta", b, None, f"{self.bn.get(b, b)}: '{prod}' no se vendió",
                              f"Producto top de la sucursal (promedio {avg:.1f} u/día; con el volumen de hoy se "
                              f"esperaban ~{expected:.0f}) con 0 unidades el {self.D}.",
                              f"-{avg:.1f} u/día", "promedio diario de los últimos 28 días",
@@ -311,7 +311,7 @@ class AlertEngine:
             if not lvl:
                 continue
             self.add(lvl, "run_rate_semana", r.group, None,
-                     f"{self.bn[r.group]}: proyección semanal al {ratio * 100:.0f}% frente a {ref_label}",
+                     f"{self.bn.get(r.group, r.group)}: proyección semanal al {ratio * 100:.0f}% frente a {ref_label}",
                      f"Proyección de cierre {_fmt_money(r.sales_proj)} (método: {r.method}) vs {_fmt_money(ref)}.",
                      f"{(ratio - 1) * 100:+.1f}%", ref_label,
                      "Quedan días para recuperar: activar promoción táctica o reforzar disponibilidad en la "

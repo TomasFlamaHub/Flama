@@ -27,6 +27,8 @@ branch = Table(
     Column("name", String(120), nullable=False),
     Column("brand_id", String(30)),
     Column("active", Boolean, default=True),
+    Column("location", String(120)),   # tiendas reconocidas automáticamente (persisten en la base)
+    Column("aliases", Text),           # JSON con los nombres con que aparece en cada plataforma
 )
 
 platform = Table(
@@ -355,8 +357,11 @@ def init_db() -> None:
     metadata.create_all(eng)
     migrate_add_columns(eng)
     s = config.settings()
-    upsert(branch, [{"branch_id": b["id"], "name": b["name"], "brand_id": config.brand_of(b["id"]), "active": True}
-                    for b in config.all_branches()])
+    import json as _json
+    upsert(branch, [{"branch_id": b["id"], "name": b["name"], "brand_id": b.get("brand") or config.brand_of(b["id"]),
+                     "active": True, "location": b.get("location"),
+                     "aliases": _json.dumps(b.get("aliases") or [], ensure_ascii=False)}
+                    for b in config.all_branches(include_db=False)])
     upsert(platform, [{"platform_id": k, "name": v["name"]} for k, v in s["platforms"].items()])
     maps = [m for m in (s.get("store_mapping") or []) + config.auto_store_mapping()
             if m.get("external_store_id") not in (None, "", "COMPLETAR")]

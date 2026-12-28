@@ -164,8 +164,24 @@ def auto_register(platform_id: str, external_id: str | None, name: str) -> str |
              "location": loc, "aliases": [name]}
     _save_auto(branch=entry, store_map={"platform": platform_id, "external_store_id": external_id, "branch_id": bid}
                if external_id else None)
-    db.upsert(db.branch, [{"branch_id": bid, "name": entry["name"], "brand_id": brand_id, "active": True}])
     return bid
+
+
+def _persist_db(branch: dict | None, alias: tuple | None) -> None:
+    import json
+    rows = []
+    if branch:
+        rows.append({"branch_id": branch["id"], "name": branch["name"], "brand_id": branch["brand"], "active": True,
+                     "location": branch.get("location"),
+                     "aliases": json.dumps(branch.get("aliases") or [], ensure_ascii=False)})
+    if alias:
+        b = next((x for x in config.all_branches() if x["id"] == alias[0]), None)
+        if b:
+            al = list(dict.fromkeys([*(b.get("aliases") or []), alias[1]]))
+            rows.append({"branch_id": b["id"], "name": b["name"], "brand_id": b.get("brand") or config.brand_of(b["id"]),
+                         "active": True, "location": b.get("location"), "aliases": json.dumps(al, ensure_ascii=False)})
+    if rows:
+        db.upsert(db.branch, rows)
 
 
 def _save_auto(branch: dict | None = None, store_map: dict | None = None, alias: tuple | None = None) -> None:
@@ -179,6 +195,11 @@ def _save_auto(branch: dict | None = None, store_map: dict | None = None, alias:
         for b in data["branches"]:
             if b["id"] == alias[0] and alias[1] not in b.setdefault("aliases", []):
                 b["aliases"].append(alias[1])
+        if alias[0] not in {b["id"] for b in data["branches"]}:
+            src = next((x for x in config.all_branches() if x["id"] == alias[0]), None)
+            if src and src["id"] not in {b["id"] for b in (config.settings().get("branches") or [])}:
+                data["branches"].append({**src, "aliases": list(dict.fromkeys([*(src.get("aliases") or []),
+                                                                               alias[1]]))})
     if store_map and store_map.get("external_store_id"):
         key = (store_map["platform"], str(store_map["external_store_id"]))
         if key not in {(m["platform"], str(m["external_store_id"])) for m in data["store_mapping"]}:
@@ -186,6 +207,7 @@ def _save_auto(branch: dict | None = None, store_map: dict | None = None, alias:
             db.upsert(db.store_map, [{"platform_id": store_map["platform"],
                                       "external_store_id": str(store_map["external_store_id"]),
                                       "branch_id": store_map["branch_id"]}])
+    _persist_db(branch, alias)
     with open(config.AUTO_FILE, "w", encoding="utf-8") as fh:
         fh.write("# Tiendas reconocidas automáticamente desde los reportes (por la marca en su nombre).\n"
                  "# Se puede editar: cambiar 'name' o mover un alias. No cambiar 'id'.\n")

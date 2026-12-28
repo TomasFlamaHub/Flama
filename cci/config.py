@@ -78,10 +78,40 @@ def _auto() -> dict:
     return {}
 
 
-@lru_cache(maxsize=1)
-def all_branches() -> list[dict]:
-    """Tiendas de settings.yaml + las reconocidas automáticamente desde los reportes."""
-    return list(settings().get("branches") or []) + list(_auto().get("branches") or [])
+def all_branches(include_db: bool = True) -> list[dict]:
+    """Tiendas de settings.yaml + las reconocidas automáticamente (archivo y base de datos).
+
+    En la nube el archivo config/branches_auto.yaml se pierde al reiniciar el panel; la base no.
+    """
+    return list(_branches_cached(include_db))
+
+
+@lru_cache(maxsize=2)
+def _branches_cached(include_db: bool) -> tuple:
+    out = list(settings().get("branches") or []) + list(_auto().get("branches") or [])
+    if include_db:
+        out += _db_branches({b["id"] for b in out})
+    return tuple(out)
+
+
+def _db_branches(known: set) -> list[dict]:
+    import json
+    try:
+        from . import db
+        df = db.read_df("SELECT branch_id, name, brand_id, location, aliases FROM branch")
+    except Exception:
+        return []
+    extra = []
+    for r in df.itertuples():
+        if r.branch_id in known or not r.brand_id:
+            continue
+        try:
+            al = json.loads(r.aliases) if isinstance(r.aliases, str) and r.aliases else []
+        except ValueError:
+            al = []
+        extra.append({"id": r.branch_id, "brand": r.brand_id, "name": r.name,
+                      "location": r.location or r.name, "aliases": al})
+    return extra
 
 
 def auto_store_mapping() -> list[dict]:
@@ -90,7 +120,7 @@ def auto_store_mapping() -> list[dict]:
 
 def reload() -> None:
     settings.cache_clear()
-    all_branches.cache_clear()
+    _branches_cached.cache_clear()
 
 
 def branch_names() -> dict[str, str]:

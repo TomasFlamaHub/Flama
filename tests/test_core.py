@@ -176,3 +176,17 @@ def test_foreign_brand_stores_are_ignored_quietly():
     assert r.rejected == 0 and r.status == "warning"
     assert any(i["check_name"] == "otras_marcas_ignoradas" for i in r.issues)
     assert not any(i["severity"] == "error" for i in r.issues)
+
+
+def test_auto_stores_survive_losing_the_yaml_file():
+    import os
+    from cci import config
+    from cci.ingest.normalize import BranchResolver
+    b = BranchResolver().resolve("pedidosya", "999001", "Bariloche Restaurant - Mall Plaza Egaña")
+    assert b and b.startswith("BAR-")
+    os.remove(config.AUTO_FILE)          # en la nube el archivo se pierde al reiniciar
+    config.reload()
+    assert config.brand_of(b) == "bariloche"
+    assert b in config.branches_of("bariloche")
+    assert BranchResolver().resolve("pedidosya", "999001") == b
+    assert BranchResolver().resolve("ubereats", "x-uuid", "Bariloche (Mall Plaza Egaña)") == b
