@@ -97,6 +97,17 @@ def file_hash(path: Path) -> str:
     return h.hexdigest()
 
 
+# Versión de cada lector: al mejorar uno (p.ej. para leer columnas nuevas) se sube su número y los archivos ya
+# cargados con la versión anterior se vuelven a procesar (la carga es por clave única: no duplica).
+PARSER_VERSION = {"pedidosya_desempeno_diario": 2}
+
+
+def parser_hash(path: Path, parser_name: str | None) -> str:
+    h = file_hash(path)
+    v = PARSER_VERSION.get(parser_name or "")
+    return hashlib.sha256(f"{h}:{parser_name}:v{v}".encode()).hexdigest() if v else h
+
+
 def already_loaded(h: str) -> bool:
     with db.engine().connect() as conn:
         row = conn.execute(select(db.ingestion_run.c.run_id).where(
@@ -151,7 +162,7 @@ def match_parser(path: Path):
 
 
 def ingest_with_parser(path: Path, name: str, load) -> str:
-    run_id, started, h = uuid.uuid4().hex[:16], db.now_utc(), file_hash(path)
+    run_id, started, h = uuid.uuid4().hex[:16], db.now_utc(), parser_hash(path, name)
     platform_id = name.split("_")[0]
     try:
         results = load(path, run_id)
@@ -205,12 +216,12 @@ def ingest_inbox(inbox: Path | None = None, processed: Path | None = None, is_de
         return (order.get(m[0], 99) if m else 100, p.name)
 
     for path in sorted((p for p in inbox.iterdir() if p.is_file() and not p.name.startswith(".")), key=_prio):
-        h = file_hash(path)
+        parser = match_parser(path)
+        h = parser_hash(path, parser[0] if parser else None)
         if already_loaded(h):
             summary.append({"file": path.name, "status": "skipped (ya cargado)"})
             _move(path, processed)
             continue
-        parser = match_parser(path)
         if parser:
             status = ingest_with_parser(path, *parser)
             summary.append({"file": path.name, "status": status, "mapping": parser[0]})
