@@ -1525,9 +1525,122 @@ def page_ultimos_dias():
                "de cada tienda con rango de un día (ver instrucciones).")
 
 
+def page_mes_vs_anterior():
+    header("Mes vs mes anterior")
+    import calendar
+    from plotly.subplots import make_subplots
+    meses = []
+    m0 = D.replace(day=1)
+    for i in range(6):
+        y, m = m0.year, m0.month - i
+        while m <= 0:
+            y, m = y - 1, m + 12
+        meses.append(date(y, m, 1))
+    mes = st.selectbox("Mes", meses, format_func=lambda d: f"{MESES[d.month - 1].capitalize()} {d.year}", key="mvm_mes")
+    prev = (mes - timedelta(days=1)).replace(day=1)
+    fin_mes = mes.replace(day=calendar.monthrange(mes.year, mes.month)[1])
+    fin_prev = prev.replace(day=calendar.monthrange(prev.year, prev.month)[1])
+    ult = min(fin_mes, D)
+    pan = panel_for(fin_mes if fin_mes <= D else D, tuple(SB), tuple(sel_p)) if mes < D.replace(day=1) else panel
+    pan = pan[(pan["business_date"] >= prev) & (pan["business_date"] <= fin_mes)]
+    _todas = _daily_sessions(prev, fin_mes, list(PN))
+    con_ses = sorted(set(_todas["platform_id"])) if not _todas.empty else []
+    opciones = [p for p in (sel_p or list(PN)) if p in con_ses] or [p for p in (sel_p or list(PN))]
+    plats = st.multiselect("Plataformas", opciones, default=opciones, format_func=PN.get, key="mvm_plats",
+                           help="Por defecto solo las plataformas con sesiones diarias cargadas, para que órdenes, "
+                                "sesiones y conversión hablen del mismo universo.") or opciones
+    ses = _daily_sessions(prev, fin_mes, plats)
+    ordenes = pan[pan["platform_id"].isin(plats)].groupby("business_date")["orders"].sum()
+    sd = ses.groupby("business_date")[["sessions", "orders_f"]].sum() if len(ses) else pd.DataFrame(
+        columns=["sessions", "orders_f"])
+
+    def serie(inicio, n):
+        out = []
+        for i in range(n):
+            d = inicio + timedelta(days=i)
+            s_ = sd["sessions"].get(d) if len(sd) else None
+            of = sd["orders_f"].get(d) if len(sd) else None
+            out.append({"dia": i + 1, "fecha": d, "orden": float(ordenes.get(d, 0) or 0),
+                        "ses": float(s_) if s_ is not None and pd.notna(s_) else None,
+                        "cvr": (float(of) / float(s_) * 100) if s_ and of is not None and pd.notna(of) else None})
+        return pd.DataFrame(out)
+
+    n_act = (ult - mes).days + 1
+    act = serie(mes, n_act) if n_act > 0 else serie(mes, 0)
+    ant = serie(prev, (fin_prev - prev).days + 1)
+    # mismo número de días para comparar acumulados (mes en curso vs mismos días del mes anterior)
+    ant_n = ant[ant["dia"] <= n_act]
+
+    def tot(df):
+        ok = df["ses"].notna() & df["cvr"].notna() & (df["ses"] > 0)
+        s_ = df.loc[ok, "ses"].sum() if ok.any() else None
+        fo = (df.loc[ok, "cvr"] / 100 * df.loc[ok, "ses"]).sum() if ok.any() else None
+        return df["orden"].sum(), (df["ses"].sum(min_count=1) if df["ses"].notna().any() else None), \
+            (fo / s_ if s_ else None)
+
+    o1, s1, c1 = tot(act)
+    o0, s0, c0 = tot(ant_n)
+    k = st.columns(3)
+    metric(k[0], "Órdenes", num(o1), pctf(kpis.pct(o1, o0)) if o0 else None)
+    metric(k[1], "Sesiones", num(s1) if s1 else "–", pctf(kpis.pct(s1, s0)) if s1 and s0 else None)
+    metric(k[2], "Conversión (CVR)", pctf(c1, False, 1) if c1 else "–", ppf(c1 - c0) if c1 and c0 else None)
+    st.caption(f"Del 1 al {ult.day} de {MESES[mes.month - 1]} vs los mismos días de {MESES[prev.month - 1]}.")
+
+    C_SES, C_SES0 = "#2a78d6", "#b7cff0"
+    C_ORD, C_ORD0 = "#eb6834", "#f6c3ad"
+    C_CVR = "#0b0b0b"
+    m_act, m_ant = MESES[mes.month - 1].capitalize(), MESES[prev.month - 1].capitalize()
+    dias = list(range(1, 32))
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_bar(x=ant["dia"], y=ant["ses"], name=f"Sesiones {m_ant}", marker=dict(color=C_SES0, cornerradius=2),
+                offsetgroup="s", hovertemplate="Día %{x} · Sesiones " + m_ant + ": %{y:,.0f}<extra></extra>")
+    fig.add_bar(x=act["dia"], y=act["ses"], name=f"Sesiones {m_act}", marker=dict(color=C_SES, cornerradius=2),
+                offsetgroup="s2", hovertemplate="Día %{x} · Sesiones " + m_act + ": %{y:,.0f}<extra></extra>")
+    fig.add_bar(x=ant["dia"], y=ant["orden"], name=f"Órdenes {m_ant}", marker=dict(color=C_ORD0, cornerradius=2),
+                offsetgroup="o", hovertemplate="Día %{x} · Órdenes " + m_ant + ": %{y:,.0f}<extra></extra>")
+    fig.add_bar(x=act["dia"], y=act["orden"], name=f"Órdenes {m_act}", marker=dict(color=C_ORD, cornerradius=2),
+                offsetgroup="o2", hovertemplate="Día %{x} · Órdenes " + m_act + ": %{y:,.0f}<extra></extra>")
+    fig.add_scatter(x=ant["dia"], y=ant["cvr"], name=f"CVR {m_ant}", mode="lines", connectgaps=False,
+                    line=dict(color="#898781", width=2, dash="dot"), secondary_y=True,
+                    hovertemplate="Día %{x} · CVR " + m_ant + ": %{y:.1f}%<extra></extra>")
+    fig.add_scatter(x=act["dia"], y=act["cvr"], name=f"CVR {m_act}", mode="lines+markers", connectgaps=False,
+                    line=dict(color=C_CVR, width=2.5), marker=dict(size=6), secondary_y=True,
+                    hovertemplate="Día %{x} · CVR " + m_act + ": %{y:.1f}%<extra></extra>")
+    fig.update_layout(barmode="group", bargap=0.18, bargroupgap=0.04, height=520,
+                      margin=dict(l=8, r=8, t=40, b=8), hovermode="x unified",
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+                      font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
+    fig.update_xaxes(title_text="Día del mes", tickmode="array", tickvals=dias, showgrid=False, range=[0.4, 31.6])
+    fig.update_yaxes(title_text="Sesiones y órdenes (cantidad)", tickformat=",.0f",
+                     gridcolor="rgba(128,128,128,.18)", zeroline=False, secondary_y=False)
+    cv = pd.concat([act["cvr"], ant["cvr"]]).dropna()
+    fig.update_yaxes(title_text="Conversión (%)", ticksuffix="%", tickformat=".0f", showgrid=False, rangemode="tozero",
+                     range=[0, max(cv.max() * 1.25, 1)] if len(cv) else None, secondary_y=True)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+    falta_ses = act["ses"].isna().sum() + ant["ses"].isna().sum()
+    if falta_ses:
+        st.info(f"Hay {int(falta_ses)} días sin sesiones cargadas en estos dos meses (barras azules y línea de "
+                "conversión vacías esos días). Las sesiones diarias se cargan descargando el embudo de cada tienda "
+                "con rango de un día.")
+    with st.expander("Ver tabla por día"):
+        t = pd.DataFrame({"Día": dias})
+        for lab, df in ((m_act, act), (m_ant, ant)):
+            df2 = df.set_index("dia")
+            t[f"Órdenes {lab}"] = t["Día"].map(df2["orden"])
+            t[f"Sesiones {lab}"] = t["Día"].map(df2["ses"])
+            t[f"CVR % {lab}"] = t["Día"].map(df2["cvr"])
+        st.dataframe(t, hide_index=True, use_container_width=True,
+                     column_config={c: st.column_config.NumberColumn(format="%.1f%%") for c in t.columns if "CVR" in c})
+    st.caption("Órdenes: reales (pedidos completados). Sesiones: Uber Eats y PedidosYa = vistas del menú; Rappi = "
+               "estimadas desde su % de conversión. Conversión: definición de cada plataforma (pedidos según el embudo "
+               "/ vistas del menú), por eso no siempre coincide con órdenes ÷ sesiones de las barras.")
+
+
 pages = [
     st.Page(page_resumen, title="Resumen ejecutivo", icon="🏠", url_path="resumen", default=True),
     st.Page(page_ultimos_dias, title="Últimos días", icon="📊", url_path="ultimos-dias"),
+    st.Page(page_mes_vs_anterior, title="Mes vs mes anterior", icon="📈", url_path="mes-vs-anterior"),
     st.Page(lambda: (page_sucursales(), store_platform_section(), _sucursales_extra()), title="Sucursales", icon="🏪", url_path="sucursales"),
     st.Page(page_plataformas, title="Plataformas", icon="📱", url_path="plataformas"),
     st.Page(lambda: (page_mix(), uber_product_section()), title="Mix de productos", icon="🍔", url_path="mix"),
