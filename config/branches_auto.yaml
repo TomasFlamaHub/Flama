@@ -1,12 +1,256 @@
 # Tiendas reconocidas automáticamente desde los reportes (por la marca en su nombre).
 # Se puede editar: cambiar 'name' o mover un alias. No cambiar 'id'.
 branches:
+- id: CAR-SANTIAGO
+  brand: carnitas
+  name: Carnitas Santiago
+  location: Santiago
+  aliases:
+  - Carnitas (Santiago)
+  - Carnitas Santiago Centro
+- id: ROC-PROVIDENCIA
+  brand: rocoto
+  name: Rocoto Providencia
+  location: Providencia
+  aliases:
+  - Rocoto (Providencia)
+- id: VGO-SANTIAGO
+  brand: vamosgohan
+  name: Vamos Gohan Santiago
+  location: Santiago
+  aliases:
+  - Vamos Gohan (Santiago)
+  - Vamos Gohan! Santiago
 - id: ROC-LASCONDES
   brand: rocoto
   name: Rocoto Las Condes
   location: Las Condes
   aliases:
-  - Rocoto Las Condes
+  - Rocoto (Las Condes)
+- id: CUR-NUNOA
+  brand: curry
+  name: Curry Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Curry (Ñuñoa)
+  - Curry Comida Thai - Ñuñoa
+- id: ROC-SANTIAGOCENT
+  brand: rocoto
+  name: Rocoto Santiago Centro
+  location: Santiago Centro
+  aliases:
+  - Rocoto (Santiago Centro)
+  - Rocoto Santiago
+- id: ROC-NUNOA
+  brand: rocoto
+  name: Rocoto Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Rocoto (Ñuñoa)
+- id: CAR-NUNOA
+  brand: carnitas
+  name: Carnitas Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Carnitas (Ñuñoa)
+- id: ROC-VITACURA
+  brand: rocoto
+  name: Rocoto Vitacura
+  location: Vitacura
+  aliases:
+  - Rocoto (Vitacura)
+- id: CUR-VITACURA
+  brand: curry
+  name: Curry Vitacura
+  location: Vitacura
+  aliases:
+  - Curry (Vitacura)
+  - Curry Comida Thai - Vitacura
+- id: CUR-PROVIDENCIA
+  brand: curry
+  name: Curry Providencia
+  location: Providencia
+  aliases:
+  - Curry (Providencia)
+  - Curry Comida Thai - Providencia
+- id: CAR-PROVIDENCIA
+  brand: carnitas
+  name: Carnitas Providencia
+  location: Providencia
+  aliases:
+  - Carnitas (Providencia)
+  - Carnitas - Providencia
+- id: CUR-SANTIAGOCENT
+  brand: curry
+  name: Curry Santiago Centro
+  location: Santiago Centro
+  aliases:
+  - Curry (Santiago Centro)
+  - Curry Comida Thai - Santiago
+- id: HON-LASCONDES
+  brand: honua
+  name: Honua Poke Las Condes
+  location: Las Condes
+  aliases:
+  - Honua Poke (Las Condes)
+  - Honua Poke! Las Condes
+- id: CAR-LASCONDES
+  brand: carnitas
+  name: Carnitas Las Condes
+  location: Las Condes
+  aliases:
+  - Carnitas (Las Condes)
+- id: CAR-VITACURA
+  brand: carnitas
+  name: Carnitas Vitacura
+  location: Vitacura
+  aliases:
+  - Carnitas (Vitacura)
+- id: BAR-MALLPLAZADEL
+  brand: bariloche
+  name: Bariloche Mall Plaza del Trébol
+  location: Mall Plaza del Trébol
+  aliases:
+  - Bariloche Restaurant - Mall Plaza del Trébol
+- id: VGO-NUNOA
+  brand: vamosgohan
+  name: Vamos Gohan Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Vamos Gohan (Ñuñoa)
+  - Vamos Gohan! Ñuñoa
+- id: CRU-NUNOA
+  brand: crust
+  name: The Crust Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - The Crust - Ñuñoa
+- id: VGO-LASCONDES
+  brand: vamosgohan
+  name: Vamos Gohan Las Condes
+  location: Las Condes
+  aliases:
+  - Vamos Gohan (Las Condes)
+  - Vamos Gohan! Las Condes
+- id: HON-NUNOA
+  brand: honua
+  name: Honua Poke Ñuñoa
+  location: Ñuñoa
+  aliases:
+  - Honua Poke (Ñuñoa)
+  - Honua Poke! Ñuñoa
+- id: CRU-VITACURA
+  brand: crust
+  name: The Crust Vitacura
+  location: Vitacura
+  aliases:
+  - The Crust - Vitacura
+- id: HON-SANTIAGO
+  brand: honua
+  name: Honua Poke Santiago
+  location: Santiago
+  aliases:
+  - Honua Poke (Santiago)
+  - Honua Poke! Santiago
+- id: HON-VITACURA
+  brand: honua
+  name: Honua Poke Vitacura
+  location: Vitacura
+  aliases:
+  - Honua Poke (Vitacura)
+  - Honua Poke! Vitacura
+- id: CUR-LASCONDES
+  brand: curry
+  name: Curry Las Condes
+  location: Las Condes
+  aliases:
+  - Curry (Las Condes)
+  - Curry Comida Thai - Las Condes
+- id: VGO-VITACURA
+  brand: vamosgohan
+  name: Vamos Gohan Vitacura
+  location: Vitacura
+  aliases:
+  - Vamos Gohan (Vitacura)
+  - Vamos Gohan! Vitacura
+- id: BAR-ANTOFAGASTA
+  brand: bariloche
+  name: Bariloche Antofagasta
+  location: Antofagasta
+  aliases:
+  - Bariloche Restaurant - Antofagasta
+- id: ILF-COPIAPO
+  brand: ilforno
+  name: Il Forno Copiapo
+  location: Copiapo
+  aliases:
+  - Il Forno (Copiapo)
+- id: ILF-TALCA
+  brand: ilforno
+  name: Il Forno Talca
+  location: Talca
+  aliases:
+  - Il Forno (Talca)
+- id: PIN-PRINCIPAL
+  brand: pinpilinpausha
+  name: Pinpilinpausha
+  location: Principal
+  aliases:
+  - Pinpilinpausha
+- id: ILF-PRINCIPAL
+  brand: ilforno
+  name: Il Forno
+  location: Principal
+  aliases:
+  - Il Forno
+- id: BAR-MALLPLAZAALA
+  brand: bariloche
+  name: Bariloche Mall Plaza Alameda
+  location: Mall Plaza Alameda
+  aliases:
+  - Bariloche Restaurant - Mall Plaza Alameda
+- id: BAR-MALLARAUCOMA
+  brand: bariloche
+  name: Bariloche Mall Arauco Maipu
+  location: Mall Arauco Maipu
+  aliases:
+  - Bariloche Restaurant - Mall Arauco Maipu
+- id: BAR-MALLPLAZACAL
+  brand: bariloche
+  name: Bariloche Mall Plaza Calama.
+  location: Mall Plaza Calama.
+  aliases:
+  - Bariloche Restaurant - Mall Plaza Calama.
+- id: BAR-MALLPLAZANOR
+  brand: bariloche
+  name: Bariloche Mall Plaza Norte
+  location: Mall Plaza Norte
+  aliases:
+  - Bariloche Restaurant - Mall Plaza Norte
+- id: BAR-MALLPLAZALAS
+  brand: bariloche
+  name: Bariloche Mall plaza La Serena
+  location: Mall plaza La Serena
+  aliases:
+  - Bariloche Restaurant - Mall plaza La Serena
+- id: BAR-MALLPLAZAVES
+  brand: bariloche
+  name: Bariloche Mall Plaza Vespucio
+  location: Mall Plaza Vespucio
+  aliases:
+  - Bariloche restaurant - Mall Plaza Vespucio
+- id: ILF-MALLPLAZAOES
+  brand: ilforno
+  name: Il Forno MALL PLAZA OESTE
+  location: MALL PLAZA OESTE
+  aliases:
+  - IL FORNO - MALL PLAZA OESTE
+- id: ILF-DOMINICOS
+  brand: ilforno
+  name: Il Forno Dominicos
+  location: Dominicos
+  aliases:
+  - Il Forno - Dominicos
 - id: POL-NUNOA
   brand: lapolleria
   name: La Pollería Ñuñoa
@@ -19,12 +263,6 @@ branches:
   location: Santiago
   aliases:
   - La Polleria Santiago
-- id: CUR-SANTIAGO
-  brand: curry
-  name: Curry Santiago
-  location: Santiago
-  aliases:
-  - Curry Comida Thai - Santiago
 - id: DGO-SANTIAGO
   brand: deliverygourmet
   name: Delivery Gourmet Santiago
@@ -45,18 +283,6 @@ branches:
   location: Vitacura
   aliases:
   - Delivery Gourmet Vitacura
-- id: ROC-NUNOA
-  brand: rocoto
-  name: Rocoto Ñuñoa
-  location: Ñuñoa
-  aliases:
-  - Rocoto Ñuñoa
-- id: ROC-SANTIAGO
-  brand: rocoto
-  name: Rocoto Santiago
-  location: Santiago
-  aliases:
-  - Rocoto Santiago
 - id: DGO-LASCONDES
   brand: deliverygourmet
   name: Delivery Gourmet Las Condes
@@ -71,126 +297,12 @@ branches:
   aliases:
   - Delivery Gourmet  Ñuñoa
   - Delivery Gourmet Ñuñoa --
-- id: CAR-LASCONDES
-  brand: carnitas
-  name: Carnitas Las Condes
-  location: Las Condes
-  aliases:
-  - Carnitas Las Condes
-- id: CAR-NUNOA
-  brand: carnitas
-  name: Carnitas Ñuñoa
-  location: Ñuñoa
-  aliases:
-  - Carnitas Ñuñoa
-- id: CAR-VITACURA
-  brand: carnitas
-  name: Carnitas Vitacura
-  location: Vitacura
-  aliases:
-  - Carnitas Vitacura
-- id: CAR-SANTIAGOCENT
-  brand: carnitas
-  name: Carnitas Santiago Centro
-  location: Santiago Centro
-  aliases:
-  - Carnitas Santiago Centro
-- id: CUR-PROVIDENCIA
-  brand: curry
-  name: Curry Providencia
-  location: Providencia
-  aliases:
-  - Curry Comida Thai - Providencia
-- id: ROC-PROVIDENCIA
-  brand: rocoto
-  name: Rocoto Providencia
-  location: Providencia
-  aliases:
-  - Rocoto Providencia
 - id: POL-VITACURA
   brand: lapolleria
   name: La Pollería Vitacura
   location: Vitacura
   aliases:
   - La Pollería Vitacura
-- id: VGO-VITACURA
-  brand: vamosgohan
-  name: Vamos Gohan Vitacura
-  location: Vitacura
-  aliases:
-  - Vamos Gohan! Vitacura
-- id: VGO-NUNOA
-  brand: vamosgohan
-  name: Vamos Gohan Ñuñoa
-  location: Ñuñoa
-  aliases:
-  - Vamos Gohan! Ñuñoa
-- id: HON-LASCONDES
-  brand: honua
-  name: Honua Poke Las Condes
-  location: Las Condes
-  aliases:
-  - Honua Poke! Las Condes
-- id: HON-SANTIAGO
-  brand: honua
-  name: Honua Poke Santiago
-  location: Santiago
-  aliases:
-  - Honua Poke! Santiago
-- id: VGO-SANTIAGO
-  brand: vamosgohan
-  name: Vamos Gohan Santiago
-  location: Santiago
-  aliases:
-  - Vamos Gohan! Santiago
-- id: VGO-LASCONDES
-  brand: vamosgohan
-  name: Vamos Gohan Las Condes
-  location: Las Condes
-  aliases:
-  - Vamos Gohan! Las Condes
-- id: HON-VITACURA
-  brand: honua
-  name: Honua Poke Vitacura
-  location: Vitacura
-  aliases:
-  - Honua Poke! Vitacura
-- id: HON-NUNOA
-  brand: honua
-  name: Honua Poke Ñuñoa
-  location: Ñuñoa
-  aliases:
-  - Honua Poke! Ñuñoa
-- id: ROC-VITACURA
-  brand: rocoto
-  name: Rocoto Vitacura
-  location: Vitacura
-  aliases:
-  - Rocoto Vitacura
-- id: CUR-VITACURA
-  brand: curry
-  name: Curry Vitacura
-  location: Vitacura
-  aliases:
-  - Curry Comida Thai - Vitacura
-- id: CAR-PROVIDENCIA
-  brand: carnitas
-  name: Carnitas Providencia
-  location: Providencia
-  aliases:
-  - Carnitas - Providencia
-- id: CUR-NUNOA
-  brand: curry
-  name: Curry Ñuñoa
-  location: Ñuñoa
-  aliases:
-  - Curry Comida Thai - Ñuñoa
-- id: CUR-LASCONDES
-  brand: curry
-  name: Curry Las Condes
-  location: Las Condes
-  aliases:
-  - Curry Comida Thai - Las Condes
 - id: MAS-PROVIDENCIA
   brand: masala
   name: Masala Providencia
@@ -204,6 +316,123 @@ branches:
   aliases:
   - Masala Vitacura - Comida India
 store_mapping:
+- platform: ubereats
+  external_store_id: f7a652d4-d20c-58e6-9a02-f3baf9edadf5
+  branch_id: CAR-SANTIAGO
+- platform: ubereats
+  external_store_id: c7e08fc0-bf79-5e6e-801e-298d795309af
+  branch_id: ROC-PROVIDENCIA
+- platform: ubereats
+  external_store_id: e5c4811b-57f9-5825-986f-3503ea48d2a9
+  branch_id: VGO-SANTIAGO
+- platform: ubereats
+  external_store_id: 5c8c1db6-0108-4ab3-bc45-707f792a97f6
+  branch_id: ROC-LASCONDES
+- platform: ubereats
+  external_store_id: c0837bcd-e806-52f9-b0aa-d4ed56e15fbf
+  branch_id: CUR-NUNOA
+- platform: ubereats
+  external_store_id: b98eeaf8-d5ed-4528-8111-ed77aaa6868b
+  branch_id: ROC-SANTIAGOCENT
+- platform: ubereats
+  external_store_id: 1ca2b0bc-c59c-4c04-8b21-c75cd33f1aad
+  branch_id: ROC-NUNOA
+- platform: ubereats
+  external_store_id: c2ac0c6b-27ae-55db-897f-5a7112e87a4f
+  branch_id: CAR-NUNOA
+- platform: ubereats
+  external_store_id: 68ae25f8-b4a7-4c2d-8f75-e8a235742f8a
+  branch_id: ROC-VITACURA
+- platform: ubereats
+  external_store_id: 6ed26ca7-34f1-420f-bf7f-84ee12607866
+  branch_id: CUR-VITACURA
+- platform: ubereats
+  external_store_id: 7b1061a1-d39b-4665-a372-d9cc343f2932
+  branch_id: CUR-PROVIDENCIA
+- platform: ubereats
+  external_store_id: f9a63d3f-36c9-55f7-84c0-b9fc11d4a975
+  branch_id: CAR-PROVIDENCIA
+- platform: ubereats
+  external_store_id: 53ba58d1-85d5-42c3-8a35-a7af47b7ea9c
+  branch_id: CUR-SANTIAGOCENT
+- platform: ubereats
+  external_store_id: bedf4994-a1ee-4ad8-a2a5-ab9b66a90c1d
+  branch_id: HON-LASCONDES
+- platform: ubereats
+  external_store_id: dc48e47a-092f-5cf4-8e40-26446f01572f
+  branch_id: CAR-LASCONDES
+- platform: ubereats
+  external_store_id: 04b21f25-c01a-5705-826a-bda36c520a58
+  branch_id: CAR-VITACURA
+- platform: ubereats
+  external_store_id: 4e7ee282-6ec6-478b-97ff-ade02b8ab270
+  branch_id: BAR-MALLPLAZADEL
+- platform: ubereats
+  external_store_id: c1ab517b-5413-5a0a-87d4-f0df45a163d5
+  branch_id: VGO-NUNOA
+- platform: ubereats
+  external_store_id: fcd0d3c5-ae02-50c1-a576-c144a0f7c74c
+  branch_id: CRU-NUNOA
+- platform: ubereats
+  external_store_id: 5c333be1-862f-4266-b935-ce573da80b0c
+  branch_id: VGO-LASCONDES
+- platform: ubereats
+  external_store_id: 49628e84-98e7-51f0-a2eb-aeb43ae6c788
+  branch_id: HON-NUNOA
+- platform: ubereats
+  external_store_id: 34ac9d02-f3b6-5f0c-9747-2213bdda4ac1
+  branch_id: CRU-VITACURA
+- platform: ubereats
+  external_store_id: 3764454a-b3a3-5fd7-a575-9e991b013892
+  branch_id: HON-SANTIAGO
+- platform: ubereats
+  external_store_id: 91cc7e5a-6a12-5470-b5ea-4c9cdc3bae9c
+  branch_id: HON-VITACURA
+- platform: ubereats
+  external_store_id: 48e6acbd-24c3-5744-ae22-2173c5f413da
+  branch_id: CUR-LASCONDES
+- platform: ubereats
+  external_store_id: 0e1b2273-cfcd-5090-914c-2d8d94485346
+  branch_id: VGO-VITACURA
+- platform: ubereats
+  external_store_id: 795a46e8-00ba-4c5d-9136-efee5da5eb8f
+  branch_id: BAR-ANTOFAGASTA
+- platform: ubereats
+  external_store_id: b6a75695-c364-54e5-87d3-8b3594ed06f1
+  branch_id: ILF-COPIAPO
+- platform: ubereats
+  external_store_id: b6ad4172-97c8-5bbf-a149-2aa6b0c7170d
+  branch_id: ILF-TALCA
+- platform: ubereats
+  external_store_id: 6a49daac-0a2b-5c42-9eb5-926f9b3498ae
+  branch_id: PIN-PRINCIPAL
+- platform: ubereats
+  external_store_id: 303a6818-a9be-4c24-95b7-c5bfd088c96c
+  branch_id: ILF-PRINCIPAL
+- platform: ubereats
+  external_store_id: 49e46fb9-e568-404a-b0f8-49fa070c75c3
+  branch_id: BAR-MALLPLAZAALA
+- platform: ubereats
+  external_store_id: Bariloche Restaurant - Mall Arauco Maipu
+  branch_id: BAR-MALLARAUCOMA
+- platform: ubereats
+  external_store_id: Bariloche Restaurant - Mall Plaza Calama.
+  branch_id: BAR-MALLPLAZACAL
+- platform: ubereats
+  external_store_id: Bariloche Restaurant - Mall Plaza Norte
+  branch_id: BAR-MALLPLAZANOR
+- platform: ubereats
+  external_store_id: Bariloche Restaurant - Mall plaza La Serena
+  branch_id: BAR-MALLPLAZALAS
+- platform: ubereats
+  external_store_id: Bariloche restaurant - Mall Plaza Vespucio
+  branch_id: BAR-MALLPLAZAVES
+- platform: ubereats
+  external_store_id: IL FORNO - MALL PLAZA OESTE
+  branch_id: ILF-MALLPLAZAOES
+- platform: ubereats
+  external_store_id: Il Forno - Dominicos
+  branch_id: ILF-DOMINICOS
 - platform: pedidosya
   external_store_id: '11523'
   branch_id: ROC-LASCONDES
@@ -215,7 +444,7 @@ store_mapping:
   branch_id: POL-SANTIAGO
 - platform: pedidosya
   external_store_id: '145538'
-  branch_id: CUR-SANTIAGO
+  branch_id: CUR-SANTIAGOCENT
 - platform: pedidosya
   external_store_id: '227679'
   branch_id: DGO-SANTIAGO
@@ -230,7 +459,7 @@ store_mapping:
   branch_id: ROC-NUNOA
 - platform: pedidosya
   external_store_id: '33348'
-  branch_id: ROC-SANTIAGO
+  branch_id: ROC-SANTIAGOCENT
 - platform: pedidosya
   external_store_id: '369825'
   branch_id: DGO-LASCONDES
@@ -248,7 +477,7 @@ store_mapping:
   branch_id: CAR-VITACURA
 - platform: pedidosya
   external_store_id: '389824'
-  branch_id: CAR-SANTIAGOCENT
+  branch_id: CAR-SANTIAGO
 - platform: pedidosya
   external_store_id: '42400'
   branch_id: CUR-PROVIDENCIA

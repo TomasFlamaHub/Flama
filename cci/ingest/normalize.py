@@ -122,11 +122,21 @@ def match_brand(name: str) -> tuple[str, str] | None:
     for w in ["comida thai", "comida india", "comida peruana", "comida", "sushi", "pizza", "pizzeria", "poke",
               "restaurant", "restaurante", "delivery"]:
         loc = re.sub(rf"(?i)\b{w}\b", "", loc)
+    loc = re.sub(r"[()\[\]]", " ", loc)
     loc = re.sub(r"\s+", " ", loc)
     loc = re.sub(r"\s*-\s*-+\s*", " - ", loc)
     loc = re.sub(r"^[\s\-–·|:,!]+|[\s\-–·|:,!]+$", "", loc).strip()
     loc = re.sub(r"^[\s\-–]+|[\s\-–]+$", "", loc.replace(" - ", " ").strip()).strip()
     return best[0], (loc or "Principal")
+
+
+LOC_SYNONYMS = {"santiago centro": "santiago", "stgo centro": "santiago", "stgo": "santiago"}
+
+
+def _canon_loc(loc: str) -> str:
+    n = re.sub(r"[^a-z0-9 ]", " ", norm_text(loc))
+    n = re.sub(r"\s+", " ", n).strip()
+    return LOC_SYNONYMS.get(n, n)
 
 
 def auto_register(platform_id: str, external_id: str | None, name: str) -> str | None:
@@ -137,8 +147,8 @@ def auto_register(platform_id: str, external_id: str | None, name: str) -> str |
     brand = config.brands()[brand_id]
     # misma marca y misma ubicación en otra plataforma = misma tienda
     for b in config.all_branches():
-        if b.get("brand") == brand_id and norm_text(b.get("location", b["name"])) in (norm_text(loc),
-                                                                                    norm_text(f"{brand['name']} {loc}")):
+        if b.get("brand") == brand_id and _canon_loc(b.get("location", b["name"])) in (
+                _canon_loc(loc), _canon_loc(f"{brand['name']} {loc}")):
             _save_auto(alias=(b["id"], name),
                        store_map={"platform": platform_id, "external_store_id": external_id, "branch_id": b["id"]}
                        if external_id else None)
