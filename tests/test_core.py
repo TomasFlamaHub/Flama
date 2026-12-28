@@ -142,3 +142,19 @@ def test_auto_register_new_brand_store(tmp_path, monkeypatch):
     assert BranchResolver().resolve("ubereats", "uuid-roc-1") == b1   # reconocida después por su ID
     assert BranchResolver().resolve("ubereats", "x", "Tienda sin marca") is None
     config.reload()
+
+
+def test_zip_in_inbox_is_expanded(tmp_path):
+    import zipfile
+    from cci.ingest import files
+    inbox, done = tmp_path / "inbox", tmp_path / "done"
+    inbox.mkdir()
+    with zipfile.ZipFile(inbox / "reportes.zip", "w") as zf:
+        zf.writestr("carpeta/plantilla_ordenes_zip.csv",
+                    "plataforma,id_orden,tienda,fecha_hora,estado,venta_bruta,descuento_local,descuento_plataforma,"
+                    "comision,otros_cargos,liquidacion,motivo_cancelacion\n"
+                    "justo,Z-1,KMMONTT,2026-11-11 20:15,completada,10000,0,0,0,0,10000,\n")
+        zf.writestr("__MACOSX/._basura.csv", "x")
+    out = files.ingest_inbox(inbox, done)
+    assert [o["status"] for o in out] == ["ok"]
+    assert not list(inbox.glob("*.zip"))

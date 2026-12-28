@@ -74,6 +74,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("profile"); p.add_argument("path"); p.add_argument("--sheet")
     dm = sub.add_parser("demo"); dm.add_argument("--purge", action="store_true"); dm.add_argument("--end")
     fp = sub.add_parser("factpack"); fp.add_argument("--date"); fp.add_argument("--brand")
+    cp = sub.add_parser("copy-db"); cp.add_argument("--from", dest="src", required=True)
     args = ap.parse_args(argv)
 
     if args.cmd != "profile":
@@ -108,6 +109,8 @@ def main(argv=None) -> int:
             D = kpis.data_bounds()[1]
             quality.run_checks(D)
             print(f"Alertas demo {D}: {len(alerts.generate(D))}")
+    elif args.cmd == "copy-db":
+        print("Copiado:", json.dumps(db.copy_from_sqlite(args.src), ensure_ascii=False))
     elif args.cmd == "factpack":
         from . import factpack
         print(json.dumps(factpack.build(_date(args.date), args.brand), ensure_ascii=False, indent=1, default=str))

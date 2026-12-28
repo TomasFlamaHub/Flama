@@ -1,14 +1,22 @@
 name: Corrida diaria - Centro de Control
 
+# Lee el correo de reportes (Uber programado, etc.) y la API de Justo, carga todo en la base de datos
+# en la nube (DATABASE_URL, Supabase), calcula alertas e informe. El panel lee de la misma base.
+
 on:
   schedule:
-    # 10:20 UTC = 07:20 hora de Chile en verano (CLST) / 06:20 en invierno (CLT).
+    # Dos pasadas al día (hora de Chile en verano): 07:20 y 12:20, por si un reporte llega tarde.
     - cron: "20 10 * * *"
-  workflow_dispatch:          # permite correrlo a mano desde GitHub
+    - cron: "20 15 * * *"
+  workflow_dispatch:          # permite correrlo a mano desde GitHub (pestaña Actions)
     inputs:
       date:
         description: "Día comercial a analizar (AAAA-MM-DD). Vacío = ayer"
         required: false
+
+concurrency:
+  group: corrida-diaria
+  cancel-in-progress: false
 
 jobs:
   daily:
@@ -35,7 +43,13 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m pytest -q tests
-      - name: Carga, calidad, alertas, informe IA y email
+      - name: Verificar configuración
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Falta el secret DATABASE_URL (base de datos en la nube). Ver docs/10_automatizacion.md"
+            exit 1
+          fi
+      - name: Leer correo de reportes, cargar, calcular alertas e informe
         run: |
           if [ -n "${{ github.event.inputs.date }}" ]; then
             python -m cci.cli daily --date "${{ github.event.inputs.date }}"

@@ -162,10 +162,40 @@ def ingest_with_parser(path: Path, name: str, load) -> str:
         return loader.record_run(run_id, started, platform_id, "file", path.name, [r], h, str(exc)[:2000])
 
 
+def expand_zips(inbox: Path, processed: Path) -> list[str]:
+    """Saca de cada .zip los CSV/Excel (solo el nombre del archivo, sin carpetas) y archiva el zip."""
+    import zipfile
+    out = []
+    for z in sorted(inbox.glob("*.zip")):
+        try:
+            with zipfile.ZipFile(z) as zf:
+                for info in zf.infolist():
+                    name = Path(info.filename).name
+                    if info.is_dir() or name.startswith(".") or "__MACOSX" in info.filename:
+                        continue
+                    if Path(name).suffix.lower() not in (".csv", ".xlsx", ".xls"):
+                        continue
+                    if info.file_size > 200 * 1024 * 1024:
+                        continue
+                    target, i = inbox / name, 1
+                    while target.exists():
+                        target = inbox / f"{Path(name).stem}_{i}{Path(name).suffix}"
+                        i += 1
+                    target.write_bytes(zf.read(info))
+                    out.append(target.name)
+            _move(z, processed)
+        except zipfile.BadZipFile:
+            db.insert_rows(db.dq_issue, [{"detected_at": db.now_utc(), "severity": "warning",
+                                          "check_name": "zip_invalido", "detail": f"{z.name}: no se pudo abrir"}])
+    return out
+
+
 def ingest_inbox(inbox: Path | None = None, processed: Path | None = None, is_demo: bool = False) -> list[dict]:
     """Procesa todos los archivos de data/inbox. Los cargados se mueven a data/processed/AAAA-MM-DD/."""
     inbox = inbox or config.DATA_DIR / "inbox"
     processed = processed or config.DATA_DIR / "processed"
+    inbox.mkdir(parents=True, exist_ok=True)
+    expand_zips(inbox, processed)
     mappings = load_mappings()
     summary = []
     order = {name: i for i, (name, _, _) in enumerate(native_parsers())}

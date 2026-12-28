@@ -1,0 +1,26 @@
+name: Migrar base inicial a la nube (una sola vez)
+
+# Copia la historia ya cargada (cci.db.gz del repositorio) a la base en la nube (DATABASE_URL).
+# Se corre a mano una vez, desde la pestaña Actions. Es seguro repetirlo: no duplica datos.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Copiar historia a la base en la nube
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Falta el secret DATABASE_URL"; exit 1; fi
+          gunzip -c cci.db.gz > /tmp/historia.db
+          python -m cci.cli copy-db --from /tmp/historia.db

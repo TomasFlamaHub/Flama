@@ -269,7 +269,7 @@ ingestion_run = Table(
     Column("source_type", String(30)),      # api | file | email | demo
     Column("source_name", String(300)),
     Column("file_hash", String(64), index=True),
-    Column("dataset", String(30)),
+    Column("dataset", Text),
     Column("rows_read", Integer, default=0),
     Column("rows_inserted", Integer, default=0),
     Column("rows_updated", Integer, default=0),
@@ -369,10 +369,32 @@ def _pk_cols(table: Table) -> list[str]:
     return [c.name for c in table.primary_key.columns]
 
 
+def _fit(table: Table, rows: list[dict]) -> list[dict]:
+    """Recorta textos al largo máximo de cada columna y pasa números de numpy a Python
+    (Postgres, a diferencia de SQLite, rechaza textos más largos que la columna)."""
+    lens = {c.name: c.type.length for c in table.columns
+            if isinstance(c.type, String) and getattr(c.type, "length", None)}
+    out = []
+    for r in rows:
+        r2 = {}
+        for k, v in r.items():
+            if hasattr(v, "item") and not isinstance(v, (str, bytes)):
+                try:
+                    v = v.item()
+                except (ValueError, AttributeError):
+                    pass
+            if k in lens and isinstance(v, str) and len(v) > lens[k]:
+                v = v[: lens[k]]
+            r2[k] = v
+        out.append(r2)
+    return out
+
+
 def upsert(table: Table, rows: list[dict], chunk: int = 500) -> tuple[int, int]:
     """INSERT ... ON CONFLICT DO UPDATE. Devuelve (insertadas, actualizadas)."""
     if not rows:
         return 0, 0
+    rows = _fit(table, rows)
     eng = engine()
     pk = _pk_cols(table)
     dialect = eng.dialect.name
@@ -418,6 +440,7 @@ def read_df(sql: str, params: dict | None = None) -> pd.DataFrame:
 
 
 def insert_rows(table: Table, rows: list[dict]) -> None:
+    rows = _fit(table, rows) if rows else rows
     if rows:
         with engine().begin() as conn:
             conn.execute(table.insert(), rows)
@@ -426,3 +449,40 @@ def insert_rows(table: Table, rows: list[dict]) -> None:
 def execute(sql: str, params: dict | None = None) -> None:
     with engine().begin() as conn:
         conn.execute(text(sql), params or {})
+
+
+def copy_from_sqlite(path: str) -> dict:
+    """Copia todas las tablas de una base SQLite (p.ej. la historia en cci.db.gz) a la base actual
+    (DATABASE_URL). Idempotente: usa las claves de cada tabla, no duplica."""
+    from sqlalchemy import Boolean as _B, Date as _D, DateTime as _DT, Integer as _I
+    init_db()
+    src = create_engine(f"sqlite:///{path}")
+    out = {}
+    from sqlalchemy import inspect as _insp
+    have = set(_insp(src).get_table_names())
+    for table in metadata.sorted_tables:
+        if table.name not in have:
+            continue
+        with src.connect() as c:
+            df = pd.read_sql(text(f"SELECT * FROM {table.name}"), c)
+        cols = [col.name for col in table.columns if col.name in df.columns]
+        df = df[cols]
+        for col in table.columns:
+            if col.name not in df.columns:
+                continue
+            if isinstance(col.type, _B):
+                df[col.name] = df[col.name].map(lambda v: None if pd.isna(v) else bool(v))
+            elif isinstance(col.type, _DT):
+                df[col.name] = pd.to_datetime(df[col.name], errors="coerce")
+            elif isinstance(col.type, _D):
+                df[col.name] = pd.to_datetime(df[col.name], errors="coerce").dt.date
+        df = df.astype(object).where(pd.notna(df), None)
+        rows = df.to_dict("records")
+        ins, upd = upsert(table, rows, chunk=1000) if rows else (0, 0)
+        out[table.name] = len(rows)
+        # tablas con id autoincremental: dejar la secuencia de Postgres después del máximo copiado
+        pk = list(table.primary_key.columns)
+        if engine().dialect.name == "postgresql" and len(pk) == 1 and isinstance(pk[0].type, _I) and rows:
+            execute(f"SELECT setval(pg_get_serial_sequence('{table.name}', '{pk[0].name}'), "
+                    f"COALESCE((SELECT MAX({pk[0].name}) FROM {table.name}), 1))")
+    return out

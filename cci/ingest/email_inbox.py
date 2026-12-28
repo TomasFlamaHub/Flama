@@ -19,7 +19,61 @@ from pathlib import Path
 
 from .. import config
 
-ALLOWED_EXT = {".csv", ".xlsx", ".xls"}
+ALLOWED_EXT = {".csv", ".xlsx", ".xls", ".zip"}
+# Algunos portales (p.ej. Uber) mandan el reporte programado como LINK de descarga en vez de adjunto.
+LINK_RX = re.compile(r"https://[^\s\"'<>]+", re.I)
+LINK_HINTS = ("report", "download", "descarga", "export", ".csv", ".zip", "amazonaws", "storage.googleapis")
+
+
+def _unique(dest: Path, name: str) -> Path:
+    safe = re.sub(r"[^\w.\-áéíóúñÁÉÍÓÚÑ ]", "_", Path(name).name) or "reporte"
+    target, i = dest / safe, 1
+    while target.exists():
+        target = dest / f"{Path(safe).stem}_{i}{Path(safe).suffix}"
+        i += 1
+    return target
+
+
+def _download_links(msg, dest: Path) -> list[str]:
+    """Baja los links de reportes del cuerpo del correo (solo si responden un CSV, Excel o ZIP sin login)."""
+    import requests
+    bodies = []
+    for part in msg.walk():
+        if part.get_content_type() in ("text/plain", "text/html") and not part.get_filename():
+            try:
+                bodies.append(part.get_payload(decode=True).decode(part.get_content_charset() or "utf-8", "replace"))
+            except Exception:
+                pass
+    links = {u.rstrip(").,;").replace("&amp;", "&") for b in bodies for u in LINK_RX.findall(b)}
+    saved = []
+    for url in sorted(links):
+        if not any(h in url.lower() for h in LINK_HINTS):
+            continue
+        try:
+            r = requests.get(url, timeout=60, allow_redirects=True)
+        except requests.RequestException:
+            continue
+        if r.status_code != 200 or not r.content:
+            continue
+        head, ctype = r.content[:4], r.headers.get("content-type", "").lower()
+        name = ""
+        cd = r.headers.get("content-disposition", "")
+        m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)', cd)
+        if m:
+            name = requests.utils.unquote(m.group(1))
+        if not name:
+            name = Path(requests.utils.urlparse(r.url).path).name
+        ext = Path(name).suffix.lower()
+        if head.startswith(b"PK") and ext not in (".xlsx", ".zip"):
+            ext = ".zip"
+        elif "csv" in ctype or (ext == "" and b"," in r.content[:500] and b"<html" not in r.content[:500].lower()):
+            ext = ".csv"
+        if ext not in ALLOWED_EXT or "text/html" in ctype:
+            continue   # página de login u otra cosa que no es un reporte
+        target = _unique(dest, (Path(name).stem or "reporte_link") + ext)
+        target.write_bytes(r.content)
+        saved.append(target.name)
+    return saved
 
 
 def _decode(value: str | None) -> str:
@@ -49,17 +103,16 @@ def fetch_attachments(dest: Path | None = None) -> list[str]:
             sender = email.utils.parseaddr(msg.get("From"))[1].lower()
             if allowed and sender not in allowed:
                 continue
+            got = []
             for part in msg.walk():
                 fname = _decode(part.get_filename())
                 if not fname or Path(fname).suffix.lower() not in ALLOWED_EXT:
                     continue
-                safe = re.sub(r"[^\w.\-áéíóúñÁÉÍÓÚÑ ]", "_", Path(fname).name)
-                target = dest / safe
-                i = 1
-                while target.exists():
-                    target = dest / f"{Path(safe).stem}_{i}{Path(safe).suffix}"
-                    i += 1
+                target = _unique(dest, fname)
                 target.write_bytes(part.get_payload(decode=True))
-                saved.append(target.name)
+                got.append(target.name)
+            if not got:
+                got = _download_links(msg, dest)
+            saved += got
             M.store(num, "+FLAGS", "\\Seen")
     return saved
