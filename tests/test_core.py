@@ -190,3 +190,30 @@ def test_auto_stores_survive_losing_the_yaml_file():
     assert b in config.branches_of("bariloche")
     assert BranchResolver().resolve("pedidosya", "999001") == b
     assert BranchResolver().resolve("ubereats", "x-uuid", "Bariloche (Mall Plaza Egaña)") == b
+
+
+def test_merge_duplicate_branch(tmp_path, monkeypatch):
+    """Una tienda automática duplicada se une a la correcta: datos movidos, choques descartados, alias guardado."""
+    from datetime import date
+    from cci import config, db, maintenance
+    db.init_db()
+    db.upsert(db.branch, [{"branch_id": "KOB-ELGOLF", "name": "El Golf", "brand_id": "kobo", "active": True,
+                           "location": "El Golf", "aliases": '["Kobo Sushi - El Golf"]'}])
+    config.reload()
+    from datetime import datetime
+    base = {"platform_id": "ubereats", "business_date": date(2026, 12, 1), "created_at": datetime(2026, 12, 1, 13),
+            "status": "completed", "gross_amount": 100.0,
+            "is_demo": False, "source": "t", "run_id": "t"}
+    db.upsert(db.orders, [{**base, "order_id": "dup1", "branch_id": "KOB-ELGOLF"}])
+    db.upsert(db.store_day, [{"platform_id": "ubereats", "branch_id": b, "business_date": date(2026, 12, 1),
+                              "open_minutes": m, "source": "t", "run_id": "t"} for b, m in
+                             (("KOB-ELGOLF", 1.0), ("KTOBALABA", 2.0))])
+    r = maintenance.merge_branch("KOB-ELGOLF", "KTOBALABA")
+    assert r["movidas"]["orders"] == 1 and r["descartadas_por_duplicado"]["store_day"] == 1
+    assert db.read_df("SELECT branch_id FROM orders WHERE order_id='dup1'")["branch_id"].iloc[0] == "KTOBALABA"
+    assert "KOB-ELGOLF" not in {b["id"] for b in config.all_branches()}
+    tob = next(b for b in config.all_branches() if b["id"] == "KTOBALABA")
+    assert "Kobo Sushi - El Golf" in tob["aliases"]
+    import pytest
+    with pytest.raises(ValueError):
+        maintenance.merge_branch("KTOBALABA", "KLAREINA")

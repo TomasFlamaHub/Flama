@@ -1019,6 +1019,50 @@ def page_cargar():
         st.dataframe(pd.DataFrame(res), hide_index=True, use_container_width=True)
         st.cache_data.clear()
         st.success("Listo. Los archivos 'sin mapeo' necesitan que configuremos su formato (ver docs).")
+    st.markdown("##### Últimas cargas")
+    h = sql("SELECT started_at, source_name, dataset, status, rows_read, rows_inserted, rows_updated, rows_rejected "
+            "FROM ingestion_run ORDER BY started_at DESC LIMIT 40")
+    if h.empty:
+        st.caption("Todavía no hay cargas registradas.")
+    else:
+        h["started_at"] = pd.to_datetime(h["started_at"]).dt.tz_localize("UTC").dt.tz_convert(
+            "America/Santiago").dt.strftime("%d/%m %H:%M")
+        st.dataframe(h.rename(columns={"started_at": "Hora (Chile)", "source_name": "Archivo", "dataset": "Formato",
+                                       "status": "Estado", "rows_read": "Filas leídas", "rows_inserted": "Nuevas",
+                                       "rows_updated": "Actualizadas", "rows_rejected": "Rechazadas"}),
+                     hide_index=True, use_container_width=True, height=260)
+    iss = sql("SELECT detected_at, severity, check_name, detail FROM dq_issue WHERE severity IN ('error','warning') "
+              "ORDER BY detected_at DESC LIMIT 30")
+    if not iss.empty:
+        with st.expander(f"Avisos de las últimas cargas ({len(iss)})"):
+            st.dataframe(iss, hide_index=True, use_container_width=True)
+
+    st.markdown("##### Tiendas de la marca")
+    from cci import maintenance
+    for marca in SEL_BRANDS:
+        inv = maintenance.store_inventory(marca)
+        st.caption(f"**{BRANDS[marca]['name']}** · {len(inv)} tiendas. Una tienda *automática* sin pedidos, o que "
+                   "repite el nombre de otra, suele ser un duplicado creado por un reporte que la nombra distinto.")
+        st.dataframe(inv, hide_index=True, use_container_width=True)
+        auto = inv[inv["Origen"] == "automática"]
+        if not auto.empty:
+            with st.expander(f"Unir una tienda duplicada de {BRANDS[marca]['name']}"):
+                c1, c2 = st.columns(2)
+                nm = dict(zip(inv["ID"], inv["Tienda"]))
+                dup = c1.selectbox("Tienda duplicada (se elimina)", list(auto["ID"]),
+                                   format_func=lambda x: f"{nm[x]} ({x})", key=f"dup_{marca}")
+                tgt = c2.selectbox("Unir con (se conserva)", [x for x in inv["ID"] if x != dup],
+                                   format_func=lambda x: f"{nm[x]} ({x})", key=f"tgt_{marca}")
+                st.caption("Todos los datos de la duplicada pasan a la tienda que se conserva y su nombre queda como "
+                           "alias, para que las próximas cargas caigan en la correcta. No se puede deshacer.")
+                if st.button(f"Unir {nm[dup]} → {nm.get(tgt, '')}", key=f"merge_{marca}"):
+                    try:
+                        r = maintenance.merge_branch(dup, tgt)
+                        st.cache_data.clear()
+                        st.success(f"Listo: {r}. Presiona ↻ Recargar datos.")
+                    except ValueError as e:
+                        st.error(str(e))
+
     st.markdown("##### Formatos reconocidos")
     from cci.ingest import files
     ms = files.load_mappings(include_unverified=True)
