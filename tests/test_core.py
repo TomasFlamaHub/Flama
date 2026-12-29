@@ -217,3 +217,14 @@ def test_merge_duplicate_branch(tmp_path, monkeypatch):
     import pytest
     with pytest.raises(ValueError):
         maintenance.merge_branch("KTOBALABA", "KLAREINA")
+
+
+def test_upsert_duplicate_keys_in_same_batch():
+    """Claves repetidas dentro de una misma carga: queda la última (Postgres rechazaba toda la carga)."""
+    from datetime import date
+    from cci import db
+    db.init_db()
+    rows = [{"platform_id": "ubereats", "order_id": "x1", "branch_id": "KLAREINA", "business_date": date(2026, 12, 1),
+             "accept_min": v, "source": "t", "run_id": "t"} for v in (1.0, 2.0)]
+    db.upsert(db.order_ops, rows)
+    assert db.read_df("SELECT accept_min FROM order_ops WHERE order_id='x1'")["accept_min"].tolist() == [2.0]

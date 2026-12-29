@@ -431,6 +431,10 @@ def upsert(table: Table, rows: list[dict], chunk: int = 500) -> tuple[int, int]:
     rows = _fit(table, rows)
     eng = engine()
     pk = _pk_cols(table)
+    # una misma clave repetida dentro de la carga (p. ej. un pedido en dos filas del archivo): queda la última.
+    # Postgres rechaza toda la instrucción si una clave aparece dos veces en el mismo INSERT ... ON CONFLICT.
+    if len(pk) and all(k in rows[0] for k in pk):
+        rows = list({tuple(r[k] for k in pk): r for r in rows}.values())
     dialect = eng.dialect.name
     if dialect == "postgresql":
         from sqlalchemy.dialects.postgresql import insert as dialect_insert
