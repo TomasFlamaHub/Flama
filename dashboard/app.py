@@ -9,6 +9,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -1896,8 +1897,17 @@ def _redondear(t: pd.DataFrame) -> pd.DataFrame:
 
 def page_organico_ads():
     header("Orgánico vs Ads")
-    opt = st.radio("Período", list(PERIOD_OPTS_LONG), horizontal=True, index=1, key="oa_periodo")
+    c1, c2 = st.columns([3, 2])
+    opt = c1.radio("Período", list(PERIOD_OPTS_LONG), horizontal=True, index=1, key="oa_periodo")
     a, b = PERIOD_OPTS_LONG[opt]()
+    plats = [p for p in ("ubereats", "rappi") if any(p in BRANDS.get(config.brand_of(x), {}).get("platforms", [p])
+                                                    for x in SB)]
+    if not plats:
+        st.info("Las marcas elegidas no venden en Uber Eats ni Rappi.")
+        return
+    plat = c2.radio("Plataforma", plats, format_func=PN.get, horizontal=True, key="oa_plat")
+    if plat == "rappi":
+        return _organico_ads_rappi(a, b)
     stores = [x for x in SB if "ubereats" in BRANDS.get(config.brand_of(x), {}).get("platforms", ["ubereats"])]
     ads = _ads_por_tienda_dia(a, b, stores)
     pan = panel[(panel["platform_id"] == "ubereats") & panel["branch_id"].isin(stores)]
@@ -2048,6 +2058,140 @@ def page_organico_ads():
         st.info("Sin embudo diario en el período (no se calculan sesiones ni conversión): " + ", ".join(sinf))
     st.caption("Rappi, Justo y PedidosYa no informan clics ni pedidos atribuidos a anuncios por tienda en los reportes "
                "cargados; su inversión en Ads está en 'Ads y promociones'.")
+
+def _organico_ads_rappi(a: date, b: date):
+    """Rappi: el gasto en Ads viene de la Relación de ventas (por campaña y tienda, repartido en los días de la
+    campaña). Resultados atribuidos (clics, pedidos, ventas) solo si se cargó el reporte de campañas de Rappi Ads
+    o la plantilla de campañas; sesiones solo si se cargó la conversión diaria (plantilla de embudo)."""
+    stores = [x for x in SB if "rappi" in BRANDS.get(config.brand_of(x), {}).get("platforms", ["rappi"])]
+    pan = kpis.filt(panel[(panel["platform_id"] == "rappi") & panel["branch_id"].isin(stores)], a, b)
+    if pan.empty:
+        st.info("Sin ventas de Rappi cargadas para esta selección y período.")
+        return
+    d = pan.groupby(["business_date", "branch_id"], as_index=False).agg(
+        pedidos=("orders", "sum"), venta=("sales", "sum"), venta_lista=("gross", "sum"), sesiones=("sessions", "sum"))
+    d["sesiones"] = d["sesiones"].where(d["sesiones"] > 0)
+    ad = kpis.ads_daily(a, b, stores, ["rappi"])
+    d = d.merge(ad[["business_date", "branch_id", "ads"]] if not ad.empty else
+                pd.DataFrame(columns=["business_date", "branch_id", "ads"]), on=["business_date", "branch_id"], how="outer")
+    d["ads"] = pd.to_numeric(d["ads"], errors="coerce").fillna(0.0)
+    for c in ["pedidos", "venta", "venta_lista"]:
+        d[c] = pd.to_numeric(d[c], errors="coerce").fillna(0.0)
+    # resultados por campaña (si existen): repartidos en partes iguales entre los días de cada campaña
+    cp = sql("SELECT branch_id, start_date, end_date, clicks, impressions, orders, sales FROM campaigns "
+             "WHERE platform_id='rappi' AND kind='ads' AND end_date >= :a AND start_date <= :b",
+             a=a.isoformat(), b=b.isoformat())
+    res_rows = []
+    for r in cp.itertuples():
+        ds = list(pd.date_range(pd.to_datetime(r.start_date), pd.to_datetime(r.end_date)).date) or [r.start_date]
+        targets = [r.branch_id] if r.branch_id in stores else (
+            [x for x in stores if config.brand_of(x) == str(r.branch_id)[4:]] if str(r.branch_id).startswith("ALL_") else [])
+        for dd_ in ds:
+            if not (a <= dd_ <= b):
+                continue
+            for t_ in targets:
+                res_rows.append({"business_date": dd_, "branch_id": t_,
+                                 **{c: (getattr(r, c) or 0) / len(ds) / len(targets) for c in
+                                    ["clicks", "impressions", "orders", "sales"]}})
+    if res_rows:
+        rr = pd.DataFrame(res_rows).groupby(["business_date", "branch_id"], as_index=False).sum()
+        d = d.merge(rr.rename(columns={"clicks": "clics", "orders": "ped_ads", "sales": "venta_ads"}),
+                    on=["business_date", "branch_id"], how="left")
+        if kpis.sales_col() == "net":
+            d["venta_ads"] = d["venta_ads"] * (d["venta"] / d["venta_lista"]).where(d["venta_lista"] > 0).fillna(1.0)
+    else:
+        d["clics"] = d["ped_ads"] = d["venta_ads"] = np.nan
+    con_res = bool(res_rows)
+
+    def agg(g):
+        ped, v, sp = g["pedidos"].sum(), g["venta"].sum(), g["ads"].sum()
+        pa, va, cl = g["ped_ads"].sum(min_count=1), g["venta_ads"].sum(min_count=1), g["clics"].sum(min_count=1)
+        con = g[g["sesiones"].notna()]
+        ses = con["sesiones"].sum()
+        return pd.Series({
+            "Sesiones (est.)": ses or None, "Conv. total %": con["pedidos"].sum() / ses * 100 if ses else None,
+            "Pedidos": ped, "Venta": v, "Inversión Ads": sp, "Ads % de la venta": sp / v * 100 if v else None,
+            "Venta por $1 de Ads": v / sp if sp else None,
+            "Clics Ads": cl, "Pedidos Ads": pa, "% pedidos Ads": pa / ped * 100 if ped and pd.notna(pa) else None,
+            "Venta Ads": va, "ROAS": va / sp if sp and pd.notna(va) else None,
+            "Costo por clic": sp / cl if cl else None, "Costo por pedido Ads": sp / pa if pa else None,
+            "Conv. Ads %": pa / cl * 100 if cl and pd.notna(pa) else None,
+            "Pedidos orgánicos": max(ped - pa, 0) if pd.notna(pa) else None})
+
+    tot = agg(d)
+    k = st.columns(4)
+    metric(k[0], "Inversión en Rappi Ads", money(tot["Inversión Ads"]),
+           help="Cuota de Rappi Ads + IVA, según la Relación de ventas. Cada campaña se reparte en sus días.")
+    metric(k[1], "Ads % de la venta", pctf(tot["Ads % de la venta"] / 100, False, 1) if tot["Ads % de la venta"] else "–")
+    metric(k[2], "Venta por $1 de Ads", f"${tot['Venta por $1 de Ads']:.1f}".replace(".", ",") if tot["Venta por $1 de Ads"] else "–",
+           help="Venta total de Rappi / inversión en Ads. No es ROAS: incluye toda la venta, no solo la de los anuncios.")
+    metric(k[3], "Conversión total (est.)", pctf(tot["Conv. total %"] / 100, False, 1) if tot["Conv. total %"] else "–",
+           help="Solo días con la conversión de Rappi cargada (plantilla de embudo).")
+    if con_res:
+        k = st.columns(4)
+        metric(k[0], "Pedidos atribuidos a Ads", pctf(tot["% pedidos Ads"] / 100, False, 0) if tot["% pedidos Ads"] else "–")
+        metric(k[1], "ROAS", f"{tot['ROAS']:.1f}x".replace(".", ",") if tot["ROAS"] else "–")
+        metric(k[2], "Costo por pedido Ads", money(tot["Costo por pedido Ads"]) if tot["Costo por pedido Ads"] else "–")
+        metric(k[3], "Costo por clic", money(tot["Costo por clic"]) if tot["Costo por clic"] else "–")
+    else:
+        st.info("Rappi no informa clics ni pedidos atribuidos en la Relación de ventas, así que aquí se ve el gasto contra "
+                "la venta total. Para ver orgánico vs Ads en Rappi hay que cargar el reporte de campañas de Rappi Ads "
+                "(pedidos y ventas por campaña), o la plantilla de campañas con esos datos.")
+    st.caption(f"Rappi, {a:%d/%m} – {b:%d/%m/%Y}. La inversión de Rappi incluye IVA (la de Uber Ads Manager no). "
+               "Venta = venta real (precio de lista − descuentos del local).")
+
+    dd = d.groupby("business_date").apply(agg).reset_index().sort_values("business_date")
+    from plotly.subplots import make_subplots
+    x = [f"{pd.to_datetime(z):%d/%m}" for z in dd["business_date"]]
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    if dd["Sesiones (est.)"].notna().any():
+        fig.add_bar(x=x, y=dd["Sesiones (est.)"], name="Sesiones (est.)", marker_color="#b7cff0", offsetgroup="s")
+    if con_res:
+        fig.add_bar(x=x, y=dd["Pedidos orgánicos"], name="Pedidos orgánicos", marker_color="#2a78d6", offsetgroup="p")
+        fig.add_bar(x=x, y=dd["Pedidos Ads"], name="Pedidos por Ads", marker_color="#eb6834", offsetgroup="p",
+                    base=dd["Pedidos orgánicos"])
+    else:
+        fig.add_bar(x=x, y=dd["Pedidos"], name="Pedidos", marker_color="#2a78d6", offsetgroup="p")
+    fig.add_scatter(x=x, y=dd["Inversión Ads"], name="Inversión Ads (eje der.)", mode="lines+markers",
+                    line=dict(color="#202020", width=2), secondary_y=True)
+    fig.update_layout(barmode="group", height=380, margin=dict(l=8, r=8, t=30, b=8),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+                      font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
+    fig.update_yaxes(title_text="Pedidos / sesiones", gridcolor="rgba(128,128,128,.18)", secondary_y=False)
+    fig.update_yaxes(title_text="Inversión Ads ($)", showgrid=False, rangemode="tozero", secondary_y=True)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+    loc = st.column_config.NumberColumn(format="localized")
+    pc = st.column_config.NumberColumn(format="%.1f%%")
+    cfg = {c: loc for c in ["Sesiones (est.)", "Pedidos", "Venta", "Inversión Ads", "Clics Ads", "Pedidos Ads",
+                            "Venta Ads", "Costo por clic", "Costo por pedido Ads", "Pedidos orgánicos"]}
+    cfg.update({c: pc for c in ["Conv. total %", "Ads % de la venta", "% pedidos Ads", "Conv. Ads %"]})
+    cfg.update({"ROAS": st.column_config.NumberColumn(format="%.1fx"),
+                "Venta por $1 de Ads": st.column_config.NumberColumn(format="%.1f")})
+    d["Marca"] = d["branch_id"].map(lambda x: BRANDS.get(config.brand_of(x), {}).get("name", ""))
+    d["Tienda"] = d["branch_id"].map(BN_ALL)
+    t = _redondear(d.groupby(["Marca", "Tienda"]).apply(agg).reset_index())
+    if not con_res:
+        t = t.drop(columns=["Clics Ads", "Pedidos Ads", "% pedidos Ads", "Venta Ads", "ROAS", "Costo por clic",
+                            "Costo por pedido Ads", "Conv. Ads %", "Pedidos orgánicos"])
+    if t["Sesiones (est.)"].isna().all():
+        t = t.drop(columns=["Sesiones (est.)", "Conv. total %"])
+    st.markdown("##### Por tienda")
+    st.dataframe(t.sort_values("Ads % de la venta", ascending=False), hide_index=True, use_container_width=True,
+                 column_config=cfg)
+
+    # ¿las semanas con más Ads venden más? (por tienda)
+    w = d.assign(sem=pd.to_datetime(d["business_date"]).dt.to_period("W-SUN").dt.start_time.dt.date)
+    w = w.groupby(["sem", "branch_id"], as_index=False).agg(ads=("ads", "sum"), venta=("venta", "sum"),
+                                                            dias=("pedidos", lambda s_: int((s_ > 0).sum())))
+    w = w[(w["dias"] >= 6) & (w["ads"] > 0)]
+    cors = [g["ads"].corr(g["venta"]) for _, g in w.groupby("branch_id") if len(g) >= 4]
+    cors = [c for c in cors if pd.notna(c)]
+    if cors:
+        st.caption(f"Semanas con más Ads vs venta de la semana (mismo local): correlación promedio "
+                   f"{np.mean(cors):+.2f} en {len(cors)} tiendas. Cerca de 0 = gastar más en Ads no se nota en la venta; "
+                   "cerca de +1 = sí. Es una señal, no una prueba de causa.")
+
 
 def page_mes_vs_anterior():
     header("Mes vs mes anterior")

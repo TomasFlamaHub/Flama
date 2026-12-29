@@ -62,3 +62,23 @@ REGLAS ESTRICTAS
    - Qué no se pudo descargar y por qué (login, reporte vacío, demora del embudo, etc.).
    - Último día de embudo de Uber descargado por tienda.
 ---
+
+---
+## Rappi Ads: resultados por campaña (una vez, y luego en el prompt diario)
+
+Rappi no trae clics ni pedidos atribuidos en la Relación de ventas. Pegar en Claude en Chrome:
+
+```
+En Rappi Partners (partners.rappi.com), sección de Marketing / Rappi Ads / Anuncios (solo LECTURA y
+DESCARGA: no crees, pauses ni edites campañas, ni cambies presupuestos).
+1. Para todas las tiendas Kobo, busca el reporte de resultados de campañas de Ads desde el 01-11-2026
+   hasta ayer. Si existe un botón Exportar/Descargar, descarga el archivo (por campaña, idealmente por
+   tienda y por día). No lo renombres.
+2. Si no se puede descargar, crea plantilla_campanas.csv con una fila por campaña y tienda, copiando lo
+   que muestra la pantalla (deja vacío lo que no aparezca, no estimes):
+   plataforma,campana,tipo,tienda,desde,hasta,inversion,impresiones,clics,pedidos,ventas,clientes_nuevos,roas
+   rappi,<ID o nombre>,ads,<tienda como en el portal>,AAAA-MM-DD,AAAA-MM-DD,<inversión>,<impresiones>,<clics>,<pedidos>,<ventas>,<clientes nuevos>,<roas>
+3. Copia el texto exacto de la ayuda de "pedidos" o "ventas atribuidas" (cómo los atribuye Rappi).
+4. Súbelo en https://tomasflamahub-flama-dashboardapp-fyffio.streamlit.app/cargar (si pide clave, pídemela)
+   o déjalo en Descargas, y entrégame la lista de columnas del archivo descargado.
+```
