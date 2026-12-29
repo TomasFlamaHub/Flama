@@ -103,7 +103,7 @@ def build(D: date, brand: str | None = None) -> dict:
         "plataformas_de_la_marca": [pn[p] for p in (config.brands()[brand]["platforms"] if brand else pn)],
         "es_demo": kpis.is_demo_data(),
         "moneda": config.settings()["business"]["currency"],
-        "venta_principal": "venta bruta" if kpis.sales_col() == "gross" else "venta neta",
+        "venta_principal": "venta bruta (precio de lista)" if kpis.sales_col() == "gross" else "venta real (precio de lista menos descuentos que paga el local)",
         "periodos": {"semana_actual": P.wtd, "semana_anterior_misma_altura": P.wtd_prev,
                      "mes_actual": P.mtd, "mes_anterior_mismos_dias": P.prev_mtd},
         "consolidado": total,

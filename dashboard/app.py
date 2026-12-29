@@ -130,7 +130,7 @@ def sql(q: str, **params) -> pd.DataFrame:
 
 (dmin, dmax), DEMO = bounds()
 BN_ALL, PN_ALL, BRANDS = config.branch_names(), config.platform_names(), config.brands()
-SALES_LABEL = "Venta bruta" if kpis.sales_col() == "gross" else "Venta neta"
+SALES_LABEL = "Venta bruta" if kpis.sales_col() == "gross" else "Venta real"
 
 if dmax is None:
     st.cache_data.clear()   # no dejar en memoria el estado "sin datos"
@@ -232,7 +232,12 @@ def header(title: str, subtitle: str = ""):
                    f"Las cifras de esta pantalla incluyen solo: {', '.join(PN[p] for p in present) or 'ninguna plataforma'}.",
                    icon="⚠️")
     st.markdown(f"## {title}")
-    st.caption(f"{scope} · día analizado: {DIAS[D.weekday()]} {D:%d/%m/%Y}" + (f" · {subtitle}" if subtitle else ""))
+    nota = ""
+    if kpis.sales_col() == "net":
+        nota = " · Venta real = precio de lista − descuentos que paga el local"
+        if "pedidosya" in present:
+            nota += " (PedidosYa: a precio de lista, su reporte diario no trae descuentos)"
+    st.caption(f"{scope} · día analizado: {DIAS[D.weekday()]} {D:%d/%m/%Y}" + (f" · {subtitle}" if subtitle else "") + nota)
 
 
 def metric(col, label, value, delta=None, help=None, inverse=False, neutral=False):
@@ -1304,7 +1309,8 @@ def page_ads():
     metric(c[2], "Marketing total", money(tot["marketing"]), f"{pctf(tot['marketing'] / tot['gross'], False)} de la venta", neutral=True)
     metric(c[3], "Costo de marketing por pedido", money(tot["marketing"] / tot["orders"] if tot["orders"] else None))
     metric(c[4], "Venta por $1 de marketing", f"${tot['gross'] / tot['marketing']:.1f}".replace(".", ",") if tot["marketing"] else "–",
-           help="Venta bruta total / (Ads + promociones). No es ROAS de campaña: incluye toda la venta.")
+           help="Venta a precio de lista / (Ads + promociones). No es ROAS de campaña: incluye toda la venta.")
+    st.caption("En esta pantalla los % se calculan sobre la venta a precio de lista (antes de descuentos).")
     st.caption("Las cifras de las tarjetas no llevan comparación: son el total del período elegido.")
 
     st.markdown("##### Por tienda y plataforma")
@@ -1851,7 +1857,7 @@ def page_organico_ads():
     stores = [x for x in SB if "ubereats" in BRANDS.get(config.brand_of(x), {}).get("platforms", ["ubereats"])]
     ads = _ads_por_tienda_dia(a, b, stores)
     pan = panel[(panel["platform_id"] == "ubereats") & panel["branch_id"].isin(stores)]
-    pan = kpis.filt(pan, a, b)[["business_date", "branch_id", "orders", "gross"]]
+    pan = kpis.filt(pan, a, b)[["business_date", "branch_id", "orders", "gross", "net"]]
     f = sql("SELECT branch_id, start_date, store_views, menu_views FROM funnel_period WHERE platform_id='ubereats' "
             "AND start_date = end_date AND start_date BETWEEN :a AND :b", a=a.isoformat(), b=b.isoformat())
     f = f[f["branch_id"].isin(stores)].rename(columns={"start_date": "business_date", "store_views": "visitas"})
@@ -1869,6 +1875,11 @@ def page_organico_ads():
                           "clicks": "ses_ads"})
     d["estimado"] = d["estimado"].fillna(False).astype(bool)
     d["fecha"] = d["business_date"]
+    # Uber Ads informa ventas a precio de lista: se llevan a venta real con el % de descuento de esa tienda y día
+    if kpis.sales_col() == "net":
+        ratio = (d["net"] / d["venta"]).where(d["venta"] > 0).fillna(1.0)
+        d["venta_ads"] = d["venta_ads"] * ratio
+        d["venta"] = d["net"]
     marcas_sin = sorted({BRANDS[config.brand_of(x)]["name"] for x in stores} -
                         {BRANDS[config.brand_of(x)]["name"] for x in ads["branch_id"].unique()})
     if marcas_sin:
@@ -1962,7 +1973,8 @@ def page_organico_ads():
     st.caption("Conv. Ads = pedidos atribuidos a clic / clics (definición de Uber Ads). Conv. orgánica = (pedidos − "
                "pedidos Ads) / (visitas − clics), ESTIMADA: el embudo de Uber cuenta usuarios únicos por día y Ads cuenta "
                "clics, y Uber atribuye a Ads pedidos hechos hasta días después del clic. Úsala para comparar tiendas y "
-               "semanas, no como cifra exacta. Costo por visita Ads = inversión / clics (sin IVA). Venta = venta bruta.")
+               "semanas, no como cifra exacta. Costo por visita Ads = inversión / clics (sin IVA). Venta = venta real (precio "
+               "de lista − descuentos del local); la venta por Ads se ajusta con el % de descuento de la tienda ese día.")
     sinf = sorted({BN_ALL.get(x, x) for x in d.loc[d["visitas"].isna(), "branch_id"].unique()} -
                   {BN_ALL.get(x, x) for x in d.loc[d["visitas"].notna(), "branch_id"].unique()})
     if sinf:

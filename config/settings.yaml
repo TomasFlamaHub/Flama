@@ -13,7 +13,7 @@ business:
   # Qué número se usa como "venta" principal en tarjetas y alertas:
   #   gross = venta bruta (precio de menú, antes de descuentos)
   #   net   = venta neta (bruta - descuentos financiados por el local)
-  headline_sales: gross
+  headline_sales: net
 
 # Grupos de marcas (opcional): permiten ver varias marcas juntas en el panel.
 groups:

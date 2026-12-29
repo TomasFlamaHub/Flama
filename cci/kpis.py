@@ -69,7 +69,7 @@ def load_panel(start: date, end: date, branches: list[str] | None = None,
         panel = panel.drop(columns=["orders_reported", "gross_reported", "cancelled_reported", "cancel_loss_reported"])
     has_s = panel["sessions"].notna() & (panel["sessions"] > 0)
     panel["orders_s"] = np.where(has_s, panel["orders"], 0.0)
-    panel["sales_s"] = np.where(has_s, panel["gross"], 0.0)
+    panel["sales_s"] = np.where(has_s, panel[sales_col()], 0.0)
     if brand:
         allowed = set(config.branches_of(brand))
         branches = [b for b in branches if b in allowed] if branches else sorted(allowed)

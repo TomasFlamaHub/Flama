@@ -113,7 +113,7 @@ def _context() -> str:
             f"respuesta difiere por marca, separala por marca. "
             f"Sucursales (id: nombre): {json.dumps(bn, ensure_ascii=False)}. Plataformas: "
             f"{json.dumps(pn, ensure_ascii=False)}. Último día con datos: {last}. "
-            f"Venta principal: {'bruta' if kpis.sales_col() == 'gross' else 'neta'}.")
+            f"Venta principal: {'bruta (precio de lista)' if kpis.sales_col() == 'gross' else 'real = precio de lista − descuentos que paga el local'}.")
 
 
 def execute_tool(name: str, args: dict) -> str:
