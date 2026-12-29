@@ -1902,25 +1902,27 @@ def page_organico_ads():
     ads = _ads_por_tienda_dia(a, b, stores)
     pan = panel[(panel["platform_id"] == "ubereats") & panel["branch_id"].isin(stores)]
     pan = kpis.filt(pan, a, b)[["business_date", "branch_id", "orders", "gross", "net"]]
-    f = sql("SELECT branch_id, start_date, store_views, menu_views FROM funnel_period WHERE platform_id='ubereats' "
-            "AND start_date = end_date AND start_date BETWEEN :a AND :b", a=a.isoformat(), b=b.isoformat())
-    f = f[f["branch_id"].isin(stores)].rename(columns={"start_date": "business_date", "store_views": "visitas"})
+    f = sql("SELECT branch_id, start_date, menu_views, orders AS ped_embudo FROM funnel_period "
+            "WHERE platform_id='ubereats' AND start_date = end_date AND start_date BETWEEN :a AND :b",
+            a=a.isoformat(), b=b.isoformat())
+    f = f[f["branch_id"].isin(stores)].rename(columns={"start_date": "business_date", "menu_views": "sesiones"})
     f["business_date"] = pd.to_datetime(f["business_date"]).dt.date
     if ads.empty:
         st.info("Sin datos de Uber Ads Manager para esta selección. Se cargan con los reportes de Ads Manager "
                 "(facturación por tienda, métricas por campaña y por tienda), uno por cuenta de anuncios.")
         return
     d = pan.merge(ads, on=["branch_id", "business_date"], how="left").merge(
-        f[["branch_id", "business_date", "visitas", "menu_views"]], on=["branch_id", "business_date"], how="left")
-    for c in ["clicks", "impressions", "orders_y", "sales", "spend"]:
-        if c in d:
-            d[c] = pd.to_numeric(d[c], errors="coerce")
+        f[["branch_id", "business_date", "sesiones", "ped_embudo"]], on=["branch_id", "business_date"], how="left")
+    for c in ["clicks", "impressions", "orders_y", "sales", "spend", "sesiones", "ped_embudo"]:
+        d[c] = pd.to_numeric(d[c], errors="coerce")
     d = d.rename(columns={"orders_x": "pedidos", "orders_y": "ped_ads", "gross": "venta", "sales": "venta_ads",
-                          "clicks": "ses_ads"})
+                          "clicks": "clics"})
+    # embudo incompleto (descarga parcial del día): el embudo registra menos del 80% de los pedidos reales
+    malo = d["sesiones"].notna() & ((d["sesiones"] <= 0) | (d["ped_embudo"] < 0.8 * d["pedidos"]))
+    d.loc[malo, "sesiones"] = None
     d["estimado"] = d["estimado"].fillna(False).astype(bool)
     d["fecha"] = d["business_date"]
-    # Uber Ads informa ventas a precio de lista: se llevan a venta real con el % de descuento de esa tienda y día
-    if kpis.sales_col() == "net":
+    if kpis.sales_col() == "net":     # Uber Ads informa ventas a precio de lista
         ratio = (d["net"] / d["venta"]).where(d["venta"] > 0).fillna(1.0)
         d["venta_ads"] = d["venta_ads"] * ratio
         d["venta"] = d["net"]
@@ -1930,80 +1932,102 @@ def page_organico_ads():
         st.warning("Sin datos de Ads Manager para: " + ", ".join(marcas_sin) + ". Para esas marcas se ve solo el total.")
 
     def agg(g):
-        con = g[g["visitas"].notna() & g["ses_ads"].notna()]          # días con embudo y anuncios
+        con = g[g["sesiones"].notna()]                      # días con embudo completo
         ped, pa = g["pedidos"].sum(), g["ped_ads"].sum(min_count=1)
         v, va = g["venta"].sum(), g["venta_ads"].sum(min_count=1)
-        sp, cl = g["spend"].sum(min_count=1), g["ses_ads"].sum(min_count=1)
-        vis, vis_a = con["visitas"].sum(), con["ses_ads"].sum()
-        ped_c, pa_c = con["pedidos"].sum(), con["ped_ads"].sum()
-        org_s = vis - vis_a if vis and vis > vis_a else None
-        org_p = max(ped_c - pa_c, 0)
+        sp, cl = g["spend"].sum(min_count=1), g["clics"].sum(min_count=1)
+        ses, ped_c = con["sesiones"].sum(), con["pedidos"].sum()
+        cl_c, pa_c = con["clics"].sum(), con["ped_ads"].sum()
+        org_p_c = max(ped_c - pa_c, 0)
+        org_s = ses - cl_c if ses and (ses - cl_c) >= 0.15 * ses else None     # separable solo si sobra margen
         return pd.Series({
-            "Visitas": vis or None, "Visitas Ads": vis_a or None, "Visitas orgánicas": org_s,
-            "% visitas Ads": vis_a / vis * 100 if vis else None,
-            "Conv. Ads %": pa_c / vis_a * 100 if vis_a else None,
-            "Conv. orgánica %": org_p / org_s * 100 if org_s else None,
+            "Sesiones": ses or None, "Conv. total %": ped_c / ses * 100 if ses else None,
+            "Clics Ads": cl, "Clics Ads / sesiones %": cl_c / ses * 100 if ses and cl_c else None,
+            "Sesiones orgánicas (est.)": org_s,
+            "Conv. Ads %": pa_c / cl_c * 100 if cl_c else None,
+            "Conv. orgánica % (est.)": org_p_c / org_s * 100 if org_s else None,
             "Pedidos": ped, "Pedidos Ads": pa, "Pedidos orgánicos": max(ped - pa, 0) if pd.notna(pa) else None,
             "% pedidos Ads": pa / ped * 100 if ped and pd.notna(pa) else None,
             "Venta": v, "Venta Ads": va, "Venta orgánica": max(v - va, 0) if pd.notna(va) else None,
-            "Inversión Ads": sp, "Costo por visita Ads": sp / cl if cl and pd.notna(sp) else None,
+            "Inversión Ads": sp, "Costo por clic": sp / cl if cl and pd.notna(sp) else None,
             "Costo por pedido Ads": sp / pa if pa and pd.notna(sp) else None,
             "ROAS": va / sp if sp and pd.notna(va) else None,
             "Días con embudo": con["fecha"].nunique(), "Estimado": bool(g["estimado"].any())})
 
     tot = agg(d)
-    k = st.columns(6)
-    metric(k[0], "Visitas Ads / total", f"{pctf((tot['% visitas Ads'] or 0) / 100, False, 0)}" if tot["% visitas Ads"] else "–",
-           help="Clics en anuncios / visitas a la tienda (días con embudo).")
-    metric(k[1], "Pedidos por Ads", pctf((tot["% pedidos Ads"] or 0) / 100, False, 0) if tot["% pedidos Ads"] else "–",
-           help="Pedidos que Uber atribuye a un clic en anuncio / pedidos totales.")
-    metric(k[2], "Conv. Ads", pctf((tot["Conv. Ads %"] or 0) / 100, False, 1) if tot["Conv. Ads %"] else "–")
-    metric(k[3], "Conv. orgánica (est.)", pctf((tot["Conv. orgánica %"] or 0) / 100, False, 1) if tot["Conv. orgánica %"] else "–")
-    metric(k[4], "Costo por visita Ads", money(tot["Costo por visita Ads"]) if tot["Costo por visita Ads"] else "–")
-    metric(k[5], "Costo por pedido Ads", money(tot["Costo por pedido Ads"]) if tot["Costo por pedido Ads"] else "–")
-    st.caption(f"Uber Eats, {a:%d/%m} – {b:%d/%m/%Y}. Visitas = 'Tienda visualizada' del embudo de Uber; visitas Ads = "
-               "clics en anuncios (Ads Manager); orgánico = total − Ads. Las conversiones usan solo los días con embudo "
-               f"({tot['Días con embudo']} días); pedidos, ventas e inversión usan todo el período."
+    P_ = lambda v, dec=1: pctf(v / 100, False, dec) if v is not None and pd.notna(v) else "–"  # noqa: E731
+    k = st.columns(4)
+    metric(k[0], "Sesiones (vieron el menú)", num(tot["Sesiones"]),
+           help="Usuarios que abrieron el menú de la tienda (embudo de Uber), en los días con embudo completo.")
+    metric(k[1], "Conversión total", P_(tot["Conv. total %"]), help="Pedidos / sesiones (misma definición que Uber).")
+    metric(k[2], "Clics en Ads / sesiones", P_(tot["Clics Ads / sesiones %"], 0),
+           help="Clics en anuncios / sesiones. Es un máximo: un mismo usuario puede hacer clic más de una vez.")
+    metric(k[3], "Pedidos atribuidos a Ads", P_(tot["% pedidos Ads"], 0),
+           help="Pedidos que Uber atribuye a un clic en anuncio (incluye pedidos hechos días después del clic).")
+    k = st.columns(4)
+    metric(k[0], "Conv. Ads (por clic)", P_(tot["Conv. Ads %"]), help="Pedidos atribuidos / clics, según Uber Ads.")
+    metric(k[1], "Conv. orgánica (est.)", P_(tot["Conv. orgánica % (est.)"]),
+           help="(Pedidos − pedidos Ads) / (sesiones − clics). No se muestra cuando los clics se acercan al total de "
+                "sesiones: ahí la resta no es confiable.")
+    metric(k[2], "Costo por clic", money(tot["Costo por clic"]) if tot["Costo por clic"] else "–")
+    metric(k[3], "Costo por pedido Ads", money(tot["Costo por pedido Ads"]) if tot["Costo por pedido Ads"] else "–")
+    st.caption(f"Uber Eats, {a:%d/%m} – {b:%d/%m/%Y}. Sesiones = 'Vieron el menú' del embudo de Uber ({tot['Días con embudo']} "
+               "días con embudo completo; se excluyen días con descarga parcial). Clics y pedidos atribuidos = Uber Ads "
+               "Manager. Pedidos, ventas e inversión usan todo el período."
                + (" Algunas cifras por tienda son ESTIMADAS (total diario de la marca repartido según el reporte por "
                   "tienda del período)." if tot["Estimado"] else ""))
+    if tot["Sesiones"] and tot["Conv. orgánica % (est.)"] is None:
+        st.info("Los clics en anuncios equivalen a casi todas las sesiones, así que no se puede separar cuántas sesiones "
+                "son orgánicas: Uber cuenta clics (un usuario puede hacer varios) y el embudo cuenta usuarios únicos. "
+                "Lo medible: qué parte de los pedidos y de la venta atribuye Uber a los anuncios, y su costo.")
 
-    # ---- gráfico diario
+    # ---- gráfico diario: sesiones (motor), pedidos orgánicos/Ads y conversión
     dd = d.groupby("business_date").apply(agg).reset_index().sort_values("business_date")
     from plotly.subplots import make_subplots
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
     x = [f"{z:%d/%m}" for z in dd["business_date"]]
-    fig.add_bar(x=x, y=dd["Pedidos orgánicos"], name="Pedidos orgánicos", marker_color="#2a78d6")
-    fig.add_bar(x=x, y=dd["Pedidos Ads"], name="Pedidos por Ads", marker_color="#eb6834")
-    fig.add_scatter(x=x, y=dd["Conv. orgánica %"], name="Conv. orgánica %", mode="lines+markers",
-                    line=dict(color="#1d4f91", width=2), secondary_y=True, connectgaps=False)
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    fig.add_bar(x=x, y=dd["Sesiones"], name="Sesiones", marker_color="#b7cff0", offsetgroup="s")
+    fig.add_bar(x=x, y=dd["Pedidos orgánicos"], name="Pedidos orgánicos", marker_color="#2a78d6", offsetgroup="p")
+    fig.add_bar(x=x, y=dd["Pedidos Ads"], name="Pedidos por Ads", marker_color="#eb6834", offsetgroup="p",
+                base=dd["Pedidos orgánicos"])
+    fig.add_scatter(x=x, y=dd["Clics Ads"], name="Clics en Ads", mode="lines",
+                    line=dict(color="#eb6834", width=1.5, dash="dash"))
+    fig.add_scatter(x=x, y=dd["Conv. total %"], name="Conversión total %", mode="lines+markers",
+                    line=dict(color="#202020", width=2), secondary_y=True)
     fig.add_scatter(x=x, y=dd["Conv. Ads %"], name="Conv. Ads %", mode="lines+markers",
-                    line=dict(color="#b8461b", width=2, dash="dot"), secondary_y=True, connectgaps=False)
-    fig.update_layout(barmode="stack", height=380, margin=dict(l=8, r=8, t=30, b=8),
+                    line=dict(color="#b8461b", width=2, dash="dot"), secondary_y=True)
+    fig.update_layout(barmode="group", height=420, margin=dict(l=8, r=8, t=30, b=8),
                       legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
                       font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
-    fig.update_yaxes(title_text="Pedidos", gridcolor="rgba(128,128,128,.18)", secondary_y=False)
+    fig.update_yaxes(title_text="Sesiones / pedidos / clics", gridcolor="rgba(128,128,128,.18)", secondary_y=False)
     fig.update_yaxes(title_text="Conversión %", ticksuffix="%", tickformat=".0f", showgrid=False, rangemode="tozero",
                      secondary_y=True)
     st.plotly_chart(fig, use_container_width=True, theme="streamlit")
+    st.caption("Barra celeste = sesiones del día; barra apilada = pedidos (azul orgánicos, naranja atribuidos a Ads). "
+               "Días sin barra celeste: embudo aún no descargado o incompleto.")
 
     fig2 = make_subplots(specs=[[{"secondary_y": True}]])
     fig2.add_bar(x=x, y=dd["Venta orgánica"], name="Venta orgánica", marker_color="#2a78d6")
     fig2.add_bar(x=x, y=dd["Venta Ads"], name="Venta por Ads", marker_color="#eb6834")
-    fig2.add_scatter(x=x, y=dd["Inversión Ads"], name="Inversión Ads (eje der.)", mode="lines+markers",
-                     line=dict(color="#202020", width=2), secondary_y=True)
-    fig2.update_yaxes(title_text="Inversión Ads", showgrid=False, rangemode="tozero", secondary_y=True)
-    fig2.update_layout(barmode="stack", height=320, margin=dict(l=8, r=8, t=30, b=8),
-                       legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0), yaxis=dict(gridcolor="rgba(128,128,128,.18)"),
+    fig2.add_scatter(x=x, y=dd["Sesiones"], name="Sesiones (eje der.)", mode="lines+markers",
+                     line=dict(color="#6f9fd8", width=2), secondary_y=True)
+    fig2.add_scatter(x=x, y=dd["Inversión Ads"] / 100, name="Inversión Ads ÷ 100 (eje der.)", mode="lines",
+                     line=dict(color="#202020", width=1.5, dash="dot"), secondary_y=True)
+    fig2.update_yaxes(title_text="Venta", gridcolor="rgba(128,128,128,.18)", secondary_y=False)
+    fig2.update_yaxes(title_text="Sesiones / inversión÷100", showgrid=False, rangemode="tozero", secondary_y=True)
+    fig2.update_layout(barmode="stack", height=360, margin=dict(l=8, r=8, t=30, b=8),
+                       legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
                        font=dict(family="system-ui, -apple-system, Segoe UI, sans-serif"))
     st.plotly_chart(fig2, use_container_width=True, theme="streamlit")
 
     # ---- tablas
     loc = st.column_config.NumberColumn(format="localized")
     pc = st.column_config.NumberColumn(format="%.1f%%")
-    cfg = {c: loc for c in ["Visitas", "Visitas Ads", "Visitas orgánicas", "Pedidos", "Pedidos Ads", "Pedidos orgánicos",
-                            "Venta", "Venta Ads", "Venta orgánica", "Inversión Ads", "Costo por visita Ads",
-                            "Costo por pedido Ads"]}
-    cfg.update({c: pc for c in ["% visitas Ads", "Conv. Ads %", "Conv. orgánica %", "% pedidos Ads"]})
+    cfg = {c: loc for c in ["Sesiones", "Clics Ads", "Sesiones orgánicas (est.)", "Pedidos", "Pedidos Ads",
+                            "Pedidos orgánicos", "Venta", "Venta Ads", "Venta orgánica", "Inversión Ads",
+                            "Costo por clic", "Costo por pedido Ads"]}
+    cfg.update({c: pc for c in ["Conv. total %", "Clics Ads / sesiones %", "Conv. Ads %", "Conv. orgánica % (est.)",
+                                "% pedidos Ads"]})
     cfg["ROAS"] = st.column_config.NumberColumn(format="%.1fx")
     d["Marca"] = d["branch_id"].map(lambda x: BRANDS.get(config.brand_of(x), {}).get("name", ""))
     d["Tienda"] = d["branch_id"].map(BN_ALL)
@@ -2014,18 +2038,16 @@ def page_organico_ads():
     st.markdown("##### Por tienda")
     t = d.groupby(["Marca", "Tienda"]).apply(agg).reset_index()
     st.dataframe(_redondear(t), hide_index=True, use_container_width=True, column_config=cfg)
-    st.caption("Conv. Ads = pedidos atribuidos a clic / clics (definición de Uber Ads). Conv. orgánica = (pedidos − "
-               "pedidos Ads) / (visitas − clics), ESTIMADA: el embudo de Uber cuenta usuarios únicos por día y Ads cuenta "
-               "clics, y Uber atribuye a Ads pedidos hechos hasta días después del clic. Úsala para comparar tiendas y "
-               "semanas, no como cifra exacta. Costo por visita Ads = inversión / clics (sin IVA). Venta = venta real (precio "
-               "de lista − descuentos del local); la venta por Ads se ajusta con el % de descuento de la tienda ese día.")
-    sinf = sorted({BN_ALL.get(x, x) for x in d.loc[d["visitas"].isna(), "branch_id"].unique()} -
-                  {BN_ALL.get(x, x) for x in d.loc[d["visitas"].notna(), "branch_id"].unique()})
+    st.caption("Conv. total = pedidos / sesiones ('Vieron el menú'). Conv. Ads = pedidos atribuidos / clics (Uber Ads). "
+               "Uber atribuye a Ads pedidos hechos hasta días después del clic, aunque la compra ocurra en otra visita, "
+               "por eso '% pedidos Ads' es un máximo. Costo por clic e inversión sin IVA. Venta = venta real (precio de "
+               "lista − descuentos del local); la venta por Ads se ajusta con el % de descuento de la tienda ese día.")
+    sinf = sorted({BN_ALL.get(x, x) for x in d.loc[d["sesiones"].isna(), "branch_id"].unique()} -
+                  {BN_ALL.get(x, x) for x in d.loc[d["sesiones"].notna(), "branch_id"].unique()})
     if sinf:
-        st.info("Sin embudo diario en el período (no se calculan visitas ni conversión): " + ", ".join(sinf))
+        st.info("Sin embudo diario en el período (no se calculan sesiones ni conversión): " + ", ".join(sinf))
     st.caption("Rappi, Justo y PedidosYa no informan clics ni pedidos atribuidos a anuncios por tienda en los reportes "
                "cargados; su inversión en Ads está en 'Ads y promociones'.")
-
 
 def page_mes_vs_anterior():
     header("Mes vs mes anterior")
