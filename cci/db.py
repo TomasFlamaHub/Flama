@@ -274,6 +274,7 @@ campaigns = Table(  # resultado por campaña / oferta (Ads y promociones), segú
     Column("impressions", Float), Column("clicks", Float),
     Column("orders", Float), Column("sales", Float), Column("new_customers", Float),
     Column("roas_reported", Float),      # ROAS que informa el portal, si lo muestra
+    Column("budget", Float),             # presupuesto de la campaña (si el portal lo muestra)
     Column("source", String(300)), Column("run_id", String(40)),
 )
 
