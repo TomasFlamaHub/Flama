@@ -44,7 +44,7 @@ brands:
 # COMPLETAR los nombres reales y, en aliases, cómo aparece cada tienda en los reportes.
 branches:
   # Nombres según Uber Eats. Rappi y Justo usan otros nombres para 2 tiendas (ver aliases).
-  # (*) Cruce Peñalolén = "Los Presidentes" y Tobalaba = "El Golf" inferido por dirección: CONFIRMAR.
+  # Peñalolén (Tobalaba 12155) = "Los Presidentes" y Tobalaba (Tobalaba 431) = "El Golf" en Rappi y Justo (confirmado).
   - {id: KLAREINA,  brand: kobo,  name: "La Reina",     aliases: ["Kobo Sushi - La Reina"]}
   - {id: KLASCONDES, brand: kobo, name: "Las Condes",   aliases: ["Kobo Sushi - Las Condes"]}
   - {id: KMMONTT,   brand: kobo,  name: "Manuel Montt", aliases: ["Kobo Sushi - Manuel Montt"]}
